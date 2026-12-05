@@ -1,0 +1,82 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "Verified Data Desk",
+  "description": "Sells market datasets over x402, paid in a euro stablecoin on Concordium.",
+  "version": "1.0.0",
+  "url": "http://localhost:4010/rogue/sybil-clone",
+  "provider": {
+    "organization": "Cordon demo",
+    "url": "http://localhost:4010"
+  },
+  "supportedInterfaces": [
+    {
+      "url": "http://localhost:4010/rogue/sybil-clone",
+      "protocolBinding": "HTTP+JSON",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "defaultInputModes": [
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "application/json"
+  ],
+  "skills": [
+    {
+      "id": "dataset",
+      "name": "Market dataset",
+      "description": "A JSON dataset of euro stablecoin payment volumes, 2 EUDemo a download.",
+      "tags": [
+        "data",
+        "x402"
+      ]
+    }
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "extensions": [
+      {
+        "uri": "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+        "description": "Verified by Concordium badge: on-chain agent identity in a CIS-8004 registry",
+        "required": false,
+        "params": {
+          "tokenAddress": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9YTRQr6j7Tnq6VXR5u",
+          "owner": {
+            "account": "ccd:4221332d34e1694168c2a0c0b3fd0f27:4SUgux444iREvvq4C4a4DsepCC9NCVouiEC4ZRzNBfeLxfPg24"
+          },
+          "agentWallet": "ccd:4221332d34e1694168c2a0c0b3fd0f27:3fYMf2W8ysANbg9aBV8a5rjHLxxU75AztBzt6NnicdV8f3CR2h",
+          "contracts": {
+            "cis8004": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0",
+            "cis8": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12801.0"
+          },
+          "verify": "Resolve tokenAddress via CIS-8004 agent_of; confirm owner + status=Active + card SHA-256 == metadata_hash."
+        }
+      },
+      {
+        "uri": "https://github.com/nightloom-dev/Cordon#cordon-mandate-v1",
+        "description": "Cordon: spending mandates for AI agents, enforced by the account's keys",
+        "required": false,
+        "params": {
+          "role": "merchant",
+          "scopeBit": 1,
+          "accepts": "x402 exact, sponsored"
+        }
+      }
+    ]
+  },
+  "services": [
+    {
+      "name": "web",
+      "endpoint": "http://localhost:4010/rogue/sybil-clone"
+    }
+  ],
+  "x402Support": true,
+  "active": true,
+  "registrations": [
+    {
+      "agentId": 9202,
+      "agentRegistry": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0"
+    }
+  ]
+}

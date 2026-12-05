@@ -1,0 +1,72 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "Cordon Sub-Agent (Solana)",
+  "description": "An agent that lives on Solana, bound to Concordium through CIS-8, spending under a sub-mandate narrower than its parent's.",
+  "version": "1.0.0",
+  "url": "http://localhost:4010/.well-known/cards/subagent-sol.json",
+  "provider": {
+    "organization": "Cordon demo",
+    "url": "http://localhost:4010"
+  },
+  "supportedInterfaces": [],
+  "defaultInputModes": [
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "application/json"
+  ],
+  "skills": [
+    {
+      "id": "data-purchase",
+      "name": "Buying data under a sub-mandate",
+      "description": "Pays for datasets within the share of the budget it was delegated.",
+      "tags": [
+        "payments",
+        "x402",
+        "mandate",
+        "solana"
+      ]
+    }
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "extensions": [
+      {
+        "uri": "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+        "description": "Verified by Concordium badge: on-chain agent identity in a CIS-8004 registry",
+        "required": false,
+        "params": {
+          "tokenAddress": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9UgX6YvyVWqJsbdsY6",
+          "owner": {
+            "account": "ccd:4221332d34e1694168c2a0c0b3fd0f27:3HfNAFSP5DW8zzbJ1UvTwWkLPG5TLFNVeSNoiP1mUGEZVHqrQb"
+          },
+          "agentWallet": "ccd:4221332d34e1694168c2a0c0b3fd0f27:4DCCFc2jefog6nbrtdcYGZNz9uZCPxWpo3n7P6nZb3yTEm2g9Y",
+          "contracts": {
+            "cis8004": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0",
+            "cis8": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12801.0"
+          },
+          "verify": "Resolve tokenAddress via CIS-8004 agent_of; confirm owner + status=Active + card SHA-256 == metadata_hash."
+        }
+      },
+      {
+        "uri": "https://github.com/nightloom-dev/Cordon#cordon-mandate-v1",
+        "description": "Cordon: spending mandates for AI agents, enforced by the account's keys",
+        "required": false,
+        "params": {
+          "role": "sub-agent",
+          "externalKey": "solana-ed25519, registered in CIS-8"
+        }
+      }
+    ]
+  },
+  "services": [],
+  "x402Support": true,
+  "active": true,
+  "registrations": [
+    {
+      "agentId": 9002,
+      "agentRegistry": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0"
+    }
+  ]
+}

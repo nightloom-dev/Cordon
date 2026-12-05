@@ -1,0 +1,21 @@
+{
+  "name": "@cordon/merchants",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "dev": "tsx watch src/main.ts",
+    "cards": "tsx src/build-cards.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@concordium/web-sdk": "^12.1.0",
+    "@cordon/sdk": "workspace:*",
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23"
+  }
+}
