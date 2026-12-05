@@ -1,0 +1,13 @@
+[package]
+name = "mock_cis8004"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+description = "Test double of the CIS-8004 Agent Registry (`agentOf` view, CIS-8004 v1.1 wire format). Used only by cordon_mandate integration tests."
+publish = false
+
+[dependencies]
+concordium-std = { workspace = true }
+
+[lib]
+crate-type = ["cdylib", "rlib"]

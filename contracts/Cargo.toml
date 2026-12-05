@@ -1,0 +1,16 @@
+# Concordium Wasm smart contracts (separate workspace from the host backend).
+# Build each contract with: cargo concordium build --schema-embed --out <...>
+[workspace]
+resolver = "2"
+members = ["cordon-mandate", "credential-registry", "mock-cis8004"]
+
+[workspace.dependencies]
+concordium-std = "11.0.0"
+concordium-cis2 = "7.0.1"
+concordium-smart-contract-testing = "5.0.0"
+concordium-std-derive = "6.1.0"
+
+[profile.release]
+codegen-units = 1
+opt-level = "s"
+panic = "abort"

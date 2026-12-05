@@ -1,0 +1,21 @@
+[package]
+name = "cordon_mandate"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+description = "Cordon: PLL-native spending mandates (MandateMesh) for AI agents on Concordium"
+
+[features]
+default = []
+# Enables `export_p11_lock_config` helpers used only by host-side tests.
+debug = ["concordium-std/debug"]
+
+[dependencies]
+concordium-std = { workspace = true }
+
+[dev-dependencies]
+concordium-smart-contract-testing = { workspace = true }
+mock_cis8004 = { path = "../mock-cis8004" }
+
+[lib]
+crate-type = ["cdylib", "rlib"]
