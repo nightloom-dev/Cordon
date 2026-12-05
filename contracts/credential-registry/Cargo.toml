@@ -1,0 +1,21 @@
+# Vendored verbatim from Concordium/concordium-rust-smart-contracts
+# (examples/credential-registry @ a760ba0d5a127bf4dec50698ef3974a406ba6ca5, MPL-2.0).
+# Only the dependency paths were switched to crates.io releases.
+[package]
+name = "credential_registry"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+authors = [ "Concordium <developers@concordium.com>" ]
+description = "Official CIS-4 credential registry used by Cordon as the delegated Web3 ID registry"
+
+[dependencies]
+concordium-std = { workspace = true }
+concordium-cis2 = { workspace = true }
+
+[dev-dependencies]
+concordium-smart-contract-testing = { workspace = true }
+concordium-std-derive = { workspace = true }
+
+[lib]
+crate-type=["cdylib", "rlib"]
