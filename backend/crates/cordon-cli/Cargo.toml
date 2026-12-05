@@ -1,0 +1,28 @@
+[package]
+name = "cordon-cli"
+description = "cordon: Lock Account setup, agent registration, the leaked-key attack, P11 migration, contract deployment and the offline dev stack"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "cordon"
+path = "src/main.rs"
+
+[dependencies]
+cordon-core = { workspace = true }
+cordon-zk = { workspace = true }
+cordon-guardian = { workspace = true }
+cordon-facilitator = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+hex = { workspace = true }
+ed25519-dalek = { workspace = true }
+rand = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+reqwest = { workspace = true }
+clap = { workspace = true }

@@ -1,0 +1,22 @@
+[package]
+name = "cordon-zk"
+description = "Cordon ZK delegation: CIS-4 issuer, Web3 ID presentation prover/verifier bound to x402 challenges, Verify & Access (VRA/VAR/VAA) adapter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+cordon-core = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+ed25519-dalek = { workspace = true }
+rand = { workspace = true }
+chrono = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }

@@ -1,0 +1,56 @@
+# Cordon host-side Rust workspace (Dev 1).
+# The Wasm smart contracts live in `contracts/` as a separate workspace
+# (different target: wasm32v1-none), so they are excluded here.
+[workspace]
+resolver = "2"
+members = [
+    "backend/crates/cordon-core",
+    "backend/crates/cordon-zk",
+    "backend/crates/cordon-guardian",
+    "backend/crates/cordon-facilitator",
+    "backend/crates/cordon-cli",
+]
+exclude = ["contracts"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+repository = "https://github.com/nightloom-dev/cordon"
+
+[workspace.dependencies]
+cordon-core = { path = "backend/crates/cordon-core" }
+cordon-zk = { path = "backend/crates/cordon-zk" }
+cordon-guardian = { path = "backend/crates/cordon-guardian" }
+cordon-facilitator = { path = "backend/crates/cordon-facilitator" }
+
+concordium-rust-sdk = "10.0.1"
+concordium_base = "11.0.0"
+concordium-smart-contract-testing = "5.0.0"
+
+anyhow = "1"
+thiserror = "2"
+async-trait = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+hex = "0.4"
+bs58 = { version = "0.5", features = ["check"] }
+base64 = "0.22"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+rand = "0.8"
+chrono = { version = "0.4", features = ["serde"] }
+tokio = { version = "1", features = ["full"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+futures = "0.3"
+axum = "0.7"
+tower-http = { version = "0.6", features = ["cors", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+clap = { version = "4", features = ["derive", "env"] }
+dotenvy = "0.15"
+
+[profile.dev.package."*"]
+opt-level = 2
