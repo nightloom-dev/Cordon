@@ -1,0 +1,59 @@
+{
+  "requirement": {
+    "scheme": "exact",
+    "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+    "amount": "12000000",
+    "asset": "EUDemo",
+    "payTo": "2y57FyMyqAfY7X1SuSWJ5VMt1Z3ZgxbKt9w5mGoTwqA7YcpbXr",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+      "feePayer": "2xdTv8awN1BjgYEw8W1BVXVtiEwG2b29U8KoZQqJrDuEqddseE",
+      "cordonMandate": {
+        "merchantBadge": "Mf22soLh1NuZYFgBK8iSs",
+        "merchantTokenId": 1822,
+        "scopeBit": 2,
+        "challengeNonce": "9f86d081884c7d659a2feaa0c55ad015",
+        "requiredStatements": [
+          {
+            "attribute": "principalAgeOver18",
+            "eq": true
+          },
+          {
+            "attribute": "principalEuResident",
+            "eq": true
+          }
+        ]
+      }
+    }
+  },
+  "requirementCanonicalJson": "{\"amount\":\"12000000\",\"asset\":\"EUDemo\",\"extra\":{\"cordonMandate\":{\"challengeNonce\":\"9f86d081884c7d659a2feaa0c55ad015\",\"merchantBadge\":\"Mf22soLh1NuZYFgBK8iSs\",\"merchantTokenId\":1822,\"requiredStatements\":[{\"attribute\":\"principalAgeOver18\",\"eq\":true},{\"attribute\":\"principalEuResident\",\"eq\":true}],\"scopeBit\":2},\"feePayer\":\"2xdTv8awN1BjgYEw8W1BVXVtiEwG2b29U8KoZQqJrDuEqddseE\"},\"maxTimeoutSeconds\":60,\"network\":\"ccd:4221332d34e1694168c2a0c0b3fd0f27\",\"payTo\":\"2y57FyMyqAfY7X1SuSWJ5VMt1Z3ZgxbKt9w5mGoTwqA7YcpbXr\",\"scheme\":\"exact\"}",
+  "reqHashHex": "5fea4e19d63ebd963fa79b5da23d9675e00a59e2ea7d8b984b04732172a5c0dc",
+  "agentPublicKeyHex": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+  "signedTransaction": {
+    "version": 1,
+    "signatures": {
+      "sender": {
+        "0": {
+          "2": "8eb3883b8568fefe953af4a047d0ae0fcddba779dde2c9bf5ca1c4fdb17a0bde3622bad7723c4d6520f33f4b5e3356af7b2695cca14e4268a545d43081166e04"
+        }
+      }
+    },
+    "header": {
+      "sender": "2xBpaHottqhwFZURMZW4uZduQvpxNDSy46iXMYs9kceNGaPpZX",
+      "nonce": 7,
+      "expiry": 1796574120,
+      "executionEnergyAmount": 400,
+      "numSignatures": 2,
+      "sponsor": {
+        "account": "2xdTv8awN1BjgYEw8W1BVXVtiEwG2b29U8KoZQqJrDuEqddseE",
+        "numSignatures": 1
+      }
+    },
+    "payload": {
+      "type": "tokenUpdate",
+      "tokenId": "EUDemo",
+      "operations": "81a1687472616e73666572a3646d656d6fd818584ba4000101010258205fea4e19d63ebd963fa79b5da23d9675e00a59e2ea7d8b984b04732172a5c0dc035820bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb66616d6f756e74c482251a00b71b0069726563697069656e74d99d73a201d99d71a1011903970358200303030303030303030303030303030303030303030303030303030303030303"
+    }
+  },
+  "signDigestHex": "df85fd2d00f80de77afd17f7f1664e78e4035b775216f38f537b9c9981ccfcf9"
+}
