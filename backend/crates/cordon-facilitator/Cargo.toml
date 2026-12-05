@@ -1,0 +1,33 @@
+[package]
+name = "cordon-facilitator"
+description = "Cordon x402 facilitator (:4002): exact scheme on Concordium, 9 MUST checks, threshold signatures, CIS-4 ZK proofs, sponsored settlement"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "cordon-facilitator"
+path = "src/main.rs"
+
+[dependencies]
+cordon-core = { workspace = true }
+cordon-zk = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+hex = { workspace = true }
+tokio = { workspace = true }
+axum = { workspace = true }
+tower-http = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+reqwest = { workspace = true }
+
+[dev-dependencies]
+cordon-guardian = { workspace = true }
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

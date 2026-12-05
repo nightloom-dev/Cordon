@@ -1,0 +1,35 @@
+[package]
+name = "cordon-core"
+description = "Cordon shared protocol core: x402 types, V1 PLT transaction codec, CBOR memo, P11 LockConfigV0, Merkle audit log, CIS-8004 badge verifier, ledger abstraction"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["memory-ledger"]
+# In-memory chain simulator (runs the real compiled contracts via
+# concordium-smart-contract-testing + a PLT/V1 transaction model).
+memory-ledger = ["dep:concordium-smart-contract-testing"]
+
+[dependencies]
+concordium-rust-sdk = { workspace = true }
+concordium-smart-contract-testing = { workspace = true, optional = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+bs58 = { workspace = true }
+base64 = { workspace = true }
+ed25519-dalek = { workspace = true }
+rand = { workspace = true }
+chrono = { workspace = true }
+tokio = { workspace = true }
+reqwest = { workspace = true }
+tonic = { version = "0.12", features = ["tls", "tls-native-roots", "tls-webpki-roots"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }
