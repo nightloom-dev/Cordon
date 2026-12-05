@@ -1,0 +1,42 @@
+{
+  "note": "Public identities of the demo's agents and merchants. These are development values: no such accounts or tokens exist. Replace them with the testnet registrations, then run `pnpm --filter @cordon/merchants cards`.",
+  "origin": "http://localhost:4010",
+  "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+  "contracts": {
+    "cis8004": "12802,0",
+    "cis8": "12801,0"
+  },
+  "agents": {
+    "orchestrator": {
+      "tokenId": 9001,
+      "owner": "4JcwytenXWzuoMWxwCN5jJnhZxt1wgTFzKff9aEcXuvQTy9YrF",
+      "wallet": "3xbGADLWqUBM75fccKG97MkPazZGP3yc3Ga6Fsc9HxpzZie2KM"
+    },
+    "subagent-sol": {
+      "tokenId": 9002,
+      "owner": "3HfNAFSP5DW8zzbJ1UvTwWkLPG5TLFNVeSNoiP1mUGEZVHqrQb",
+      "wallet": "4DCCFc2jefog6nbrtdcYGZNz9uZCPxWpo3n7P6nZb3yTEm2g9Y"
+    },
+    "merchant-a": {
+      "tokenId": 9101,
+      "owner": "2x2tQQN6j1dyZaKjvoyW5cHcnVgFncgbXJ8dUN4Hc6ZV6Zd4LU",
+      "wallet": "4KyfQQdJzgxBQWpBHbGHrErgHDVnBg6SrSpo2FDP6ac4zFFDch"
+    },
+    "merchant-b": {
+      "tokenId": 9102,
+      "owner": "3BfSHjrHAe47fGdPgWoSJ3j4ibCevYFuYXNQEDHTfrj4EzhMzE",
+      "wallet": "4YANDwit1sD3KUBHHpViLunYVdbpX3fLZ3sMWVrxCdbMHuYbyo"
+    },
+    "rogue-tampered": {
+      "tokenId": 9201,
+      "owner": "4LEuPbhrLt41thUaKDsPFtSYnWYrf7pnPzrNWAiUcw5tP9w6fC",
+      "wallet": "3YVHrDnfiKEYtswdXmRCctkbHskLMXQv9aHPvbZx7rvaGcB8nm"
+    },
+    "rogue-sybil": {
+      "tokenId": 9202,
+      "owner": "4SUgux444iREvvq4C4a4DsepCC9NCVouiEC4ZRzNBfeLxfPg24",
+      "wallet": "3fYMf2W8ysANbg9aBV8a5rjHLxxU75AztBzt6NnicdV8f3CR2h"
+    }
+  },
+  "attacker": "3c94CxQYdZgvgUB27jUZmBgcP8yg4us6hcHDjata2vRAVu4aWu"
+}

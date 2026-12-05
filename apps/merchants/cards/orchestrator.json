@@ -1,0 +1,71 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "Cordon Orchestrator",
+  "description": "An AI agent that buys for its principal under a Cordon mandate: it holds one of the two keys a payment needs, and no money.",
+  "version": "1.0.0",
+  "url": "http://localhost:4010/.well-known/cards/orchestrator.json",
+  "provider": {
+    "organization": "Cordon demo",
+    "url": "http://localhost:4010"
+  },
+  "supportedInterfaces": [],
+  "defaultInputModes": [
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "application/json"
+  ],
+  "skills": [
+    {
+      "id": "purchase",
+      "name": "Purchasing under a mandate",
+      "description": "Pays x402 resources within the limits its principal set.",
+      "tags": [
+        "payments",
+        "x402",
+        "mandate"
+      ]
+    }
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "extensions": [
+      {
+        "uri": "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+        "description": "Verified by Concordium badge: on-chain agent identity in a CIS-8004 registry",
+        "required": false,
+        "params": {
+          "tokenAddress": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9UfRccuUZgi57D4PDo",
+          "owner": {
+            "account": "ccd:4221332d34e1694168c2a0c0b3fd0f27:4JcwytenXWzuoMWxwCN5jJnhZxt1wgTFzKff9aEcXuvQTy9YrF"
+          },
+          "agentWallet": "ccd:4221332d34e1694168c2a0c0b3fd0f27:3xbGADLWqUBM75fccKG97MkPazZGP3yc3Ga6Fsc9HxpzZie2KM",
+          "contracts": {
+            "cis8004": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0",
+            "cis8": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12801.0"
+          },
+          "verify": "Resolve tokenAddress via CIS-8004 agent_of; confirm owner + status=Active + card SHA-256 == metadata_hash."
+        }
+      },
+      {
+        "uri": "https://github.com/nightloom-dev/Cordon#cordon-mandate-v1",
+        "description": "Cordon: spending mandates for AI agents, enforced by the account's keys",
+        "required": false,
+        "params": {
+          "role": "agent",
+          "pays": "x402 exact, sponsored, from the principal's lock account"
+        }
+      }
+    ]
+  },
+  "services": [],
+  "x402Support": true,
+  "active": true,
+  "registrations": [
+    {
+      "agentId": 9001,
+      "agentRegistry": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0"
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+  "name": "VinoVeritas EU",
+  "description": "A wine shop for adults in the EU. It sells to agents whose principal proves both in zero knowledge, without learning who the principal is.",
+  "version": "1.0.0",
+  "url": "http://localhost:4010/merchant-b/wine",
+  "provider": {
+    "organization": "Cordon demo",
+    "url": "http://localhost:4010"
+  },
+  "supportedInterfaces": [
+    {
+      "url": "http://localhost:4010/merchant-b/wine",
+      "protocolBinding": "HTTP+JSON",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "defaultInputModes": [
+    "application/json"
+  ],
+  "defaultOutputModes": [
+    "application/json"
+  ],
+  "skills": [
+    {
+      "id": "wine-order",
+      "name": "Wine order",
+      "description": "A case of wine for 12 EUDemo, to a buyer proven over 18 and resident in the EU.",
+      "tags": [
+        "regulated-goods",
+        "age-restricted",
+        "x402"
+      ]
+    }
+  ],
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false,
+    "extensions": [
+      {
+        "uri": "https://docs.concordium.com/a2a-extensions/concordium-badge/v1",
+        "description": "Verified by Concordium badge: on-chain agent identity in a CIS-8004 registry",
+        "required": false,
+        "params": {
+          "tokenAddress": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9WZyFhWrJVK51aF2sd",
+          "owner": {
+            "account": "ccd:4221332d34e1694168c2a0c0b3fd0f27:3BfSHjrHAe47fGdPgWoSJ3j4ibCevYFuYXNQEDHTfrj4EzhMzE"
+          },
+          "agentWallet": "ccd:4221332d34e1694168c2a0c0b3fd0f27:4YANDwit1sD3KUBHHpViLunYVdbpX3fLZ3sMWVrxCdbMHuYbyo",
+          "contracts": {
+            "cis8004": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0",
+            "cis8": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12801.0"
+          },
+          "verify": "Resolve tokenAddress via CIS-8004 agent_of; confirm owner + status=Active + card SHA-256 == metadata_hash."
+        }
+      },
+      {
+        "uri": "https://github.com/nightloom-dev/Cordon#cordon-mandate-v1",
+        "description": "Cordon: spending mandates for AI agents, enforced by the account's keys",
+        "required": false,
+        "params": {
+          "role": "merchant",
+          "scopeBit": 2,
+          "accepts": "x402 exact, sponsored",
+          "requiredStatements": [
+            "principalAgeOver18",
+            "principalEuResident"
+          ]
+        }
+      }
+    ]
+  },
+  "services": [
+    {
+      "name": "web",
+      "endpoint": "http://localhost:4010/merchant-b/wine"
+    }
+  ],
+  "x402Support": true,
+  "active": true,
+  "registrations": [
+    {
+      "agentId": 9102,
+      "agentRegistry": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0"
+    }
+  ]
+}
