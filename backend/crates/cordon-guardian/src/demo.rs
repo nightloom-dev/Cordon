@@ -35,6 +35,8 @@ use cordon_core::mandate::{
 use cordon_core::tx::{AccessStructure, IndexedKey};
 use cordon_zk::{cis4, credential};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 
 pub const MANDATE_WASM: &[u8] =
@@ -118,6 +120,9 @@ pub struct DemoMandateParams {
     pub consent_digest: Option<Hash32>,
     /// V&A `VAA` transaction hash.
     pub vaa_anchor_hash: Option<Hash32>,
+    /// The Lock Account and agent key (`k2`, the CIS-4 holder) of the
+    /// mandate: default the world's first Lock Account.
+    pub lock: Option<(AccountAddress, IndexedKey)>,
 }
 
 impl Default for DemoMandateParams {
@@ -134,7 +139,86 @@ impl Default for DemoMandateParams {
             recipients: P11LockRecipients::Any,
             consent_digest: None,
             vaa_anchor_hash: None,
+            lock: None,
         }
+    }
+}
+
+/// One agent or merchant as an external registry file names it.
+#[derive(Debug, Clone)]
+pub struct RegisteredIdentity {
+    pub token_id: u64,
+    pub owner: AccountAddress,
+    /// `agentWallet`: where the agent is paid.
+    pub wallet: AccountAddress,
+    pub card_uri: String,
+    /// The card whose SHA-256 the registry holds.
+    pub registered_card: Vec<u8>,
+    /// The card as served (differs for the tampered merchant).
+    pub served_card: Vec<u8>,
+}
+
+/// The demo's public identities from `apps/merchants/registry.json` (the
+/// merchants app): `cordon dev` registers them in the simulated CIS-8004
+/// registry, so the merchants on :4010 are verified merchants here too.
+#[derive(Debug, Clone, Default)]
+pub struct ExternalRegistry {
+    pub origin: String,
+    /// The registry's address the badges encode (`contracts.cis8004`).
+    pub cis8004: Option<ContractAddress>,
+    pub agents: BTreeMap<String, RegisteredIdentity>,
+    /// An account with no badge (the rogue endpoints' payee).
+    pub attacker: Option<AccountAddress>,
+}
+
+impl ExternalRegistry {
+    /// Read `registry.json` and the cards next to it (`cards/<slug>.json`).
+    pub fn load(path: &Path) -> Result<Self> {
+        let raw = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+        let v: Value = serde_json::from_slice(&raw).with_context(|| format!("{} is not JSON", path.display()))?;
+        let origin = v["origin"]
+            .as_str()
+            .ok_or_else(|| anyhow!("{}: origin missing", path.display()))?
+            .trim_end_matches('/')
+            .to_string();
+        let dir = path.parent().unwrap_or(Path::new("."));
+        let account = |x: &Value, what: &str| -> Result<AccountAddress> {
+            cordon_core::address::parse_account(x.as_str().ok_or_else(|| anyhow!("{what} missing"))?)
+        };
+        let cis8004 = v["contracts"]["cis8004"]
+            .as_str()
+            .map(cordon_core::address::parse_contract)
+            .transpose()?;
+        let mut agents = BTreeMap::new();
+        for (slug, a) in v["agents"].as_object().ok_or_else(|| anyhow!("agents missing"))? {
+            let card_path = dir.join("cards").join(format!("{slug}.json"));
+            let served = std::fs::read(&card_path).with_context(|| format!("reading {}", card_path.display()))?;
+            // The merchants app serves the tampered merchant's card with its
+            // version bumped (`hostedCard`); the registry holds the original.
+            let registered = if slug == "rogue-tampered" {
+                String::from_utf8_lossy(&served)
+                    .replacen("\"version\": \"1.0.1\"", "\"version\": \"1.0.0\"", 1)
+                    .into_bytes()
+            } else {
+                served.clone()
+            };
+            agents.insert(
+                slug.clone(),
+                RegisteredIdentity {
+                    token_id: a["tokenId"].as_u64().ok_or_else(|| anyhow!("{slug}: tokenId missing"))?,
+                    owner: account(&a["owner"], "owner")?,
+                    wallet: account(&a["wallet"], "wallet")?,
+                    card_uri: format!("{origin}/.well-known/cards/{slug}.json"),
+                    registered_card: registered,
+                    served_card: served,
+                },
+            );
+        }
+        let attacker = match v["attacker"].as_str() {
+            Some(a) => Some(cordon_core::address::parse_account(a)?),
+            None => None,
+        };
+        Ok(Self { origin, cis8004, agents, attacker })
     }
 }
 
@@ -162,6 +246,15 @@ pub struct DemoWorld {
     pub merchants: Vec<DemoMerchant>,
     pub attacker: AccountAddress,
     pub cards: StaticCardFetcher,
+    /// CIS-8004 token of the orchestrator and of the sub-agent.
+    pub orchestrator_token_id: u64,
+    pub subagent_token_id: u64,
+    /// The identities were loaded from an external registry file.
+    pub external_registry: bool,
+    /// Lock Accounts made after the first (`new_lock`), with their `k2`.
+    pub extra_locks: std::sync::Mutex<Vec<(AccountAddress, IndexedKey)>>,
+    /// Sub-agent holder keys made after the first (`new_subagent_key`).
+    pub extra_subagent_keys: std::sync::Mutex<Vec<ed25519_dalek::SigningKey>>,
 }
 
 fn single(key: &ed25519_dalek::SigningKey) -> AccessStructure {
@@ -203,6 +296,14 @@ fn agent_card(name: &str, description: &str, url: &str, token_id: u64, registry:
 impl DemoWorld {
     /// Build the world. `base` supplies network / token / URLs.
     pub fn build(base: Config) -> Result<Arc<Self>> {
+        Self::build_with(base, None)
+    }
+
+    /// Build the world with the agents and merchants of `ext` in place of the
+    /// built-in ones.
+    pub fn build_with(base: Config, ext: Option<ExternalRegistry>) -> Result<Arc<Self>> {
+        let ext = ext.unwrap_or_default();
+        let external = !ext.agents.is_empty();
         let ledger = Arc::new(MemoryLedger::new());
         let token = base.plt_token_id.clone();
         ledger.create_token(&token, base.plt_decimals);
@@ -244,9 +345,13 @@ impl DemoWorld {
         ledger.mint(&lock_addr, &token, 50 * EUDEMO)?;
 
         // Contracts.
-        let cis8004 = ledger
+        let cis8004_sim = ledger
             .deploy_and_init_bytes(CIS8004_MOCK_WASM, "CIS-8004", vec![], guardian_addr)
             .context("deploying the CIS-8004 test double")?;
+        // Badges name the registry by its public (testnet) address; the
+        // simulated chain answers calls to it with the test double.
+        let cis8004 = ext.cis8004.unwrap_or(base.cis8004);
+        ledger.alias_contract(cis8004, cis8004_sim);
         let public = base.guardian_url.trim_end_matches('/').to_string();
         let cis4_addr = ledger
             .deploy_and_init_bytes(
@@ -268,7 +373,8 @@ impl DemoWorld {
                 MANDATE_WASM,
                 mandate::CONTRACT_NAME,
                 to_param(&InitParams {
-                    cis8004_registry: cis8004,
+                    // Inside the contract engine: the simulated address.
+                    cis8004_registry: cis8004_sim,
                     cis4_registry: cis4_addr,
                     guardian_account: guardian_addr,
                 }),
@@ -318,55 +424,119 @@ impl DemoWorld {
             Ok((uri, TokenAddress::new(cis8004, token_id).encode()))
         };
 
-        register(ORCHESTRATOR_TOKEN_ID, principal_addr, lock_addr, "orchestrator", "Cordon Orchestrator Agent", "Autonomous purchasing agent; its wallet is a mandate-protected Lock Account", None, None)?;
-        register(
-            SUBAGENT_TOKEN_ID,
-            principal_addr,
-            lock_addr,
-            "subagent-sol",
-            "Solana Research Sub-Agent",
-            "External Solana agent bound through CIS-8",
-            Some(ExternalReference {
-                contract_address: base.cis8,
-                kind: ExternalRefKind::Cis8(ExternalKeyId {
-                    namespace: "solana".into(),
-                    key_type: "ed25519".into(),
-                    public_key: sub_key.verifying_key().to_bytes().to_vec(),
-                }),
+        // An identity from the external registry file.
+        let register_ext = |i: &RegisteredIdentity, ext_ref: Option<ExternalReference>| -> Result<(String, String)> {
+            for a in [i.owner, i.wallet] {
+                if !ledger.has_account(&a) {
+                    ledger.create_account(a, AccessStructure::single(1, [(0, sha256(&a.0))]), 0);
+                }
+            }
+            let view = AgentView {
+                token_id: AgentTokenId(i.token_id),
+                owner_account: i.owner,
+                agent_uri: Some(i.card_uri.clone()),
+                metadata_hash: Some(HashSha2256(sha256(&i.registered_card))),
+                external_reference: ext_ref,
+                agent_wallet: Some(i.wallet),
+                status: AgentStatus::Active,
+                registered_at: cordon_core::mandate::ts_ms(now),
+                revoked_at: None,
+                revocation_reason: None,
+            };
+            let out = ledger
+                .update_as(guardian_addr, cis8004, "CIS-8004.upsert", concordium_std_bytes(&view))
+                .map_err(|e| anyhow!("CIS-8004 upsert {}: {e}", i.token_id))?;
+            anyhow::ensure!(out.success, "CIS-8004 upsert {} failed: {:?}", i.token_id, out.reject_reason);
+            cards.insert(i.card_uri.clone(), i.served_card.clone());
+            Ok((i.card_uri.clone(), TokenAddress::new(cis8004, i.token_id).encode()))
+        };
+        let sub_ref = ExternalReference {
+            contract_address: base.cis8,
+            kind: ExternalRefKind::Cis8(ExternalKeyId {
+                namespace: "solana".into(),
+                key_type: "ed25519".into(),
+                public_key: sub_key.verifying_key().to_bytes().to_vec(),
             }),
-            None,
-        )?;
-        let wallet_a = account_from_seed("demo-merchant-a");
-        let wallet_b = account_from_seed("demo-merchant-b");
-        let wallet_unverified = account_from_seed("demo-rogue-unverified");
-        let wallet_tampered = account_from_seed("demo-rogue-tampered");
-        let wallet_sybil = account_from_seed("demo-rogue-sybil");
-        for w in [wallet_a, wallet_b, wallet_unverified, wallet_tampered, wallet_sybil] {
-            ledger.create_account(w, AccessStructure::single(1, [(0, sha256(&w.0))]), 0);
-        }
-        let (uri_a, badge_a) = register(MERCHANT_A_TOKEN_ID, wallet_a, wallet_a, "merchant-a", "Verified Data Desk", "Market datasets over x402", None, None)?;
-        let (uri_b, badge_b) = register(MERCHANT_B_TOKEN_ID, wallet_b, wallet_b, "merchant-b", "VinoVeritas EU", "Regulated 18+ EU wine shop over x402", None, None)?;
-        // Tampered: the registry commits to the original card, the server
-        // serves a copy with one byte changed.
-        let original = agent_card(
-            "Data Desk Partner",
-            "Market datasets over x402",
-            &format!("{}/rogue-tampered", base.merchants_url.trim_end_matches('/')),
-            ROGUE_TAMPERED_TOKEN_ID,
-            cis8004,
-            &wallet_tampered,
-        );
-        let mut tampered = original.clone();
-        if let Some(p) = tampered.windows(4).position(|w| w == b"Data") {
-            tampered[p] = b'd';
-        }
-        let (uri_t, badge_t) = register(ROGUE_TAMPERED_TOKEN_ID, wallet_tampered, wallet_tampered, "rogue-tampered", "Data Desk Partner", "Market datasets over x402", None, Some(tampered))?;
+        };
 
-        merchants.push(DemoMerchant { slug: "merchant-a", name: "Verified Data Desk", token_id: Some(MERCHANT_A_TOKEN_ID), pay_to: wallet_a, badge: Some(badge_a.clone()), card_uri: Some(uri_a) });
-        merchants.push(DemoMerchant { slug: "merchant-b", name: "VinoVeritas EU", token_id: Some(MERCHANT_B_TOKEN_ID), pay_to: wallet_b, badge: Some(badge_b.clone()), card_uri: Some(uri_b) });
-        merchants.push(DemoMerchant { slug: "rogue-unverified", name: "Unverified Attacker Address", token_id: None, pay_to: wallet_unverified, badge: None, card_uri: None });
-        merchants.push(DemoMerchant { slug: "rogue-tampered", name: "Data Desk Partner (tampered card)", token_id: Some(ROGUE_TAMPERED_TOKEN_ID), pay_to: wallet_tampered, badge: Some(badge_t), card_uri: Some(uri_t) });
-        merchants.push(DemoMerchant { slug: "rogue-sybil", name: "Verified Data Desk (Sybil clone)", token_id: Some(MERCHANT_A_TOKEN_ID), pay_to: wallet_sybil, badge: Some(badge_a.clone()), card_uri: None });
+        let orchestrator_token_id = match ext.agents.get("orchestrator") {
+            Some(i) => {
+                register_ext(i, None)?;
+                i.token_id
+            }
+            None => {
+                register(ORCHESTRATOR_TOKEN_ID, principal_addr, lock_addr, "orchestrator", "Cordon Orchestrator Agent", "Autonomous purchasing agent; its wallet is a mandate-protected Lock Account", None, None)?;
+                ORCHESTRATOR_TOKEN_ID
+            }
+        };
+        let subagent_token_id = match ext.agents.get("subagent-sol") {
+            Some(i) => {
+                register_ext(i, Some(sub_ref))?;
+                i.token_id
+            }
+            None => {
+                register(SUBAGENT_TOKEN_ID, principal_addr, lock_addr, "subagent-sol", "Solana Research Sub-Agent", "External Solana agent bound through CIS-8", Some(sub_ref), None)?;
+                SUBAGENT_TOKEN_ID
+            }
+        };
+
+        let attacker = match ext.attacker {
+            Some(a) => {
+                if !ledger.has_account(&a) {
+                    ledger.create_account(a, AccessStructure::single(1, [(0, sha256(&a.0))]), 0);
+                }
+                a
+            }
+            None => attacker,
+        };
+        let ext_merchants = (ext.agents.get("merchant-a"), ext.agents.get("merchant-b"), ext.agents.get("rogue-tampered"));
+        let (badge_a, badge_b) = if let (Some(a), Some(b), Some(t)) = ext_merchants {
+            let (uri_a, badge_a) = register_ext(a, None)?;
+            let (uri_b, badge_b) = register_ext(b, None)?;
+            let (uri_t, badge_t) = register_ext(t, None)?;
+            if let Some(s) = ext.agents.get("rogue-sybil") {
+                register_ext(s, None)?;
+            }
+            merchants.push(DemoMerchant { slug: "merchant-a", name: "Verified Data Desk", token_id: Some(a.token_id), pay_to: a.wallet, badge: Some(badge_a.clone()), card_uri: Some(uri_a) });
+            merchants.push(DemoMerchant { slug: "merchant-b", name: "VinoVeritas EU", token_id: Some(b.token_id), pay_to: b.wallet, badge: Some(badge_b.clone()), card_uri: Some(uri_b) });
+            merchants.push(DemoMerchant { slug: "rogue-unverified", name: "Unverified Attacker Address", token_id: None, pay_to: attacker, badge: None, card_uri: None });
+            merchants.push(DemoMerchant { slug: "rogue-tampered", name: "Tampered Goods", token_id: Some(t.token_id), pay_to: t.wallet, badge: Some(badge_t), card_uri: Some(uri_t) });
+            merchants.push(DemoMerchant { slug: "rogue-sybil", name: "Verified Data Desk (Sybil clone)", token_id: Some(a.token_id), pay_to: attacker, badge: Some(badge_a.clone()), card_uri: None });
+            (badge_a, badge_b)
+        } else {
+            let wallet_a = account_from_seed("demo-merchant-a");
+            let wallet_b = account_from_seed("demo-merchant-b");
+            let wallet_unverified = account_from_seed("demo-rogue-unverified");
+            let wallet_tampered = account_from_seed("demo-rogue-tampered");
+            let wallet_sybil = account_from_seed("demo-rogue-sybil");
+            for w in [wallet_a, wallet_b, wallet_unverified, wallet_tampered, wallet_sybil] {
+                ledger.create_account(w, AccessStructure::single(1, [(0, sha256(&w.0))]), 0);
+            }
+            let (uri_a, badge_a) = register(MERCHANT_A_TOKEN_ID, wallet_a, wallet_a, "merchant-a", "Verified Data Desk", "Market datasets over x402", None, None)?;
+            let (uri_b, badge_b) = register(MERCHANT_B_TOKEN_ID, wallet_b, wallet_b, "merchant-b", "VinoVeritas EU", "Regulated 18+ EU wine shop over x402", None, None)?;
+            // Tampered: the registry commits to the original card, the server
+            // serves a copy with one byte changed.
+            let original = agent_card(
+                "Data Desk Partner",
+                "Market datasets over x402",
+                &format!("{}/rogue-tampered", base.merchants_url.trim_end_matches('/')),
+                ROGUE_TAMPERED_TOKEN_ID,
+                cis8004,
+                &wallet_tampered,
+            );
+            let mut tampered = original.clone();
+            if let Some(p) = tampered.windows(4).position(|w| w == b"Data") {
+                tampered[p] = b'd';
+            }
+            let (uri_t, badge_t) = register(ROGUE_TAMPERED_TOKEN_ID, wallet_tampered, wallet_tampered, "rogue-tampered", "Data Desk Partner", "Market datasets over x402", None, Some(tampered))?;
+
+            merchants.push(DemoMerchant { slug: "merchant-a", name: "Verified Data Desk", token_id: Some(MERCHANT_A_TOKEN_ID), pay_to: wallet_a, badge: Some(badge_a.clone()), card_uri: Some(uri_a) });
+            merchants.push(DemoMerchant { slug: "merchant-b", name: "VinoVeritas EU", token_id: Some(MERCHANT_B_TOKEN_ID), pay_to: wallet_b, badge: Some(badge_b.clone()), card_uri: Some(uri_b) });
+            merchants.push(DemoMerchant { slug: "rogue-unverified", name: "Unverified Attacker Address", token_id: None, pay_to: wallet_unverified, badge: None, card_uri: None });
+            merchants.push(DemoMerchant { slug: "rogue-tampered", name: "Data Desk Partner (tampered card)", token_id: Some(ROGUE_TAMPERED_TOKEN_ID), pay_to: wallet_tampered, badge: Some(badge_t), card_uri: Some(uri_t) });
+            merchants.push(DemoMerchant { slug: "rogue-sybil", name: "Verified Data Desk (Sybil clone)", token_id: Some(MERCHANT_A_TOKEN_ID), pay_to: wallet_sybil, badge: Some(badge_a.clone()), card_uri: None });
+            (badge_a, badge_b)
+        };
 
         let k2_hex = hex::encode(k2_key.to_bytes());
         let mut cfg = base;
@@ -379,8 +549,8 @@ impl DemoWorld {
         cfg.demo_principal_account = Some(principal_addr);
         cfg.demo_lock_account = Some(lock_addr);
         cfg.demo_agent_k2_privkey_hex = Some(k2_hex);
-        cfg.demo_agent_token_id = Some(ORCHESTRATOR_TOKEN_ID.to_string());
-        cfg.demo_subagent_sol_token_id = Some(SUBAGENT_TOKEN_ID.to_string());
+        cfg.demo_agent_token_id = Some(orchestrator_token_id.to_string());
+        cfg.demo_subagent_sol_token_id = Some(subagent_token_id.to_string());
         cfg.merchant_a_badge = Some(badge_a);
         cfg.merchant_b_badge = Some(badge_b);
 
@@ -403,6 +573,11 @@ impl DemoWorld {
             merchants,
             attacker,
             cards,
+            orchestrator_token_id,
+            subagent_token_id,
+            external_registry: external,
+            extra_locks: std::sync::Mutex::new(vec![]),
+            extra_subagent_keys: std::sync::Mutex::new(vec![]),
         }))
     }
 
@@ -490,8 +665,8 @@ impl DemoWorld {
             canonical_json(&json!({
                 "type": "CordonHumanConsent/v1",
                 "principal": fmt_account(&self.principal.address),
-                "lockAccount": fmt_account(&self.lock_account),
-                "agentTokenId": ORCHESTRATOR_TOKEN_ID,
+                "lockAccount": fmt_account(&p.lock.as_ref().map_or(self.lock_account, |(a, _)| *a)),
+                "agentTokenId": self.orchestrator_token_id,
                 "totalCap": p.total_cap.to_string(),
                 "maxPerTx": p.max_per_tx.to_string(),
                 "humanConsentThreshold": p.human_consent_threshold.to_string(),
@@ -502,15 +677,73 @@ impl DemoWorld {
         )
     }
 
+    /// Another Lock Account of the principal: the same `k0`, `k1` and Guardian
+    /// `k3`, a new agent key `k2`, 50 EUDemo and no CCD. A CIS-4 credential is
+    /// bound to its holder key, one per key: each further root mandate needs
+    /// its own `k2`, as on the live network.
+    pub fn new_lock(&self) -> Result<(AccountAddress, IndexedKey)> {
+        let mut locks = self.extra_locks.lock().map_err(|_| anyhow!("lock list poisoned"))?;
+        let n = locks.len() + 1;
+        let address = account_from_seed(&format!("demo-lock-account-{n}"));
+        let k2 = IndexedKey::new(0, 2, demo_key(&format!("agent-k2-{n}")));
+        self.ledger.create_account(
+            address,
+            AccessStructure::single(2, [(0, self.k0.public()), (1, self.k1.public()), (2, k2.public()), (3, self.k3.public())]),
+            0,
+        );
+        self.ledger.mint(&address, &self.cfg.plt_token_id, 50 * EUDEMO)?;
+        locks.push((address, k2.clone()));
+        Ok((address, k2))
+    }
+
+    /// The agent key `k2` of one of this world's Lock Accounts.
+    pub fn k2_for(&self, lock: &AccountAddress) -> Option<IndexedKey> {
+        if *lock == self.lock_account {
+            return Some(self.k2.clone());
+        }
+        let locks = self.extra_locks.lock().ok()?;
+        locks.iter().find(|(a, _)| a == lock).map(|(_, k)| k.clone())
+    }
+
+    /// A new CIS-4 holder key for the sub-agent (its first holds a credential).
+    pub fn new_subagent_key(&self) -> Result<ed25519_dalek::SigningKey> {
+        let mut keys = self.extra_subagent_keys.lock().map_err(|_| anyhow!("key list poisoned"))?;
+        let k = demo_key(&format!("subagent-{}", keys.len() + 1));
+        keys.push(k.clone());
+        Ok(k)
+    }
+
+    /// Every sub-agent holder key of this world.
+    pub fn subagent_keys(&self) -> Vec<ed25519_dalek::SigningKey> {
+        let mut keys = vec![self.subagent_key.clone()];
+        if let Ok(extra) = self.extra_subagent_keys.lock() {
+            keys.extend(extra.iter().cloned());
+        }
+        keys
+    }
+
+    /// Every agent key `k2` of this world.
+    pub fn agent_keys(&self) -> Vec<IndexedKey> {
+        let mut keys = vec![self.k2.clone()];
+        if let Ok(locks) = self.extra_locks.lock() {
+            keys.extend(locks.iter().map(|(_, k)| k.clone()));
+        }
+        keys
+    }
+
     /// `create_mandate` signed by the principal for the orchestrator.
     /// Returns the mandate id and the transaction hash.
     pub fn create_mandate(&self, p: &DemoMandateParams) -> Result<(u64, TxOutcome)> {
         let now = self.ledger.now_ms();
+        let (lock_account, holder) = match &p.lock {
+            Some((a, k)) => (*a, k.public()),
+            None => (self.lock_account, self.k2.public()),
+        };
         let params = CreateMandateParams {
-            lock_account: self.lock_account,
+            lock_account,
             agent_account: self.orchestrator.address,
-            agent_token_id: ORCHESTRATOR_TOKEN_ID,
-            cis4_holder_key: PublicKeyEd25519(self.k2.public()),
+            agent_token_id: self.orchestrator_token_id,
+            cis4_holder_key: PublicKeyEd25519(holder),
             allowed_token_id: self.cfg.plt_token_id.clone(),
             total_cap: p.total_cap,
             max_per_tx: p.max_per_tx,
@@ -562,8 +795,13 @@ impl DemoWorld {
             allowed_scope_mask: scope_mask,
             recipients: P11LockRecipients::Any,
         };
+        self.sub_delegate_params(sender, &p)
+    }
+
+    /// `sub_delegate` with every term given.
+    pub fn sub_delegate_params(&self, sender: AccountAddress, p: &SubDelegateParams) -> Result<TxOutcome> {
         self.ledger
-            .update_as(sender, self.contracts.mandate, "cordon_mandate.sub_delegate", to_param(&p))
+            .update_as(sender, self.contracts.mandate, "cordon_mandate.sub_delegate", to_param(p))
             .map_err(|e| anyhow!("sub_delegate: {e}"))
     }
 
@@ -649,8 +887,8 @@ impl DemoWorld {
                 "subagentPrivKeyHex": hex::encode(self.subagent_key.to_bytes()),
             },
             "agents": {
-                "orchestrator": { "tokenId": ORCHESTRATOR_TOKEN_ID, "badge": TokenAddress::new(self.contracts.cis8004, ORCHESTRATOR_TOKEN_ID).encode() },
-                "subagentSol": { "tokenId": SUBAGENT_TOKEN_ID, "badge": TokenAddress::new(self.contracts.cis8004, SUBAGENT_TOKEN_ID).encode(), "publicKey": hex::encode(self.subagent_key.verifying_key().to_bytes()) },
+                "orchestrator": { "tokenId": self.orchestrator_token_id, "badge": TokenAddress::new(self.contracts.cis8004, self.orchestrator_token_id).encode() },
+                "subagentSol": { "tokenId": self.subagent_token_id, "badge": TokenAddress::new(self.contracts.cis8004, self.subagent_token_id).encode(), "publicKey": hex::encode(self.subagent_key.verifying_key().to_bytes()) },
             },
             "merchants": self.merchants.iter().map(|m| json!({
                 "slug": m.slug,

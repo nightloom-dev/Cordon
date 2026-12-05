@@ -30,7 +30,7 @@ use cordon_core::badge::BadgeClaim;
 use cordon_core::base::contracts_common::AccountAddress;
 use cordon_core::chain::LedgerError;
 use cordon_core::errors::{RejectCode, Rejection};
-use cordon_core::hashing::{decision_id, intent_hash, req_hash, sha256, zk_challenge, Hash32};
+use cordon_core::hashing::{intent_hash, req_hash, sha256, zk_challenge, Hash32};
 use cordon_core::mandate::{to_param, CheckDrawOk, CheckDrawParams, HashSha2256, RequestConsentParams};
 use cordon_core::tx::{parse_serialized_hex, verify_ed25519, AccessStructure, ParsedTx, SignedTransactionJson};
 use cordon_core::x402::{select_requirement, ExactRequirement, SCHEME_EXACT};
@@ -232,7 +232,7 @@ pub fn deny(state: &AppState, ctx: &DecisionContext, r: &Rejection) -> CosignRes
             pay_to: ctx.pay_to.clone(),
             asset: ctx.asset.clone(),
             amount: ctx.amount,
-            reason: r.reason(),
+            reason: r.code.as_str().to_string(),
             tx_digest: ctx.tx_digest.clone(),
         },
         Decision::Deny,
@@ -493,6 +493,13 @@ async fn evaluate(state: &AppState, req: &CosignRequest, ctx: &mut DecisionConte
         }
         (Some(e), _) => e,
         (None, Some(r)) if r != 0 => r,
+        // No Cordon extension and no scope: a payee that presents no badge.
+        _ if ext.is_none() => {
+            return Err(rej(
+                RejectCode::RecipientNotEligible,
+                "the payee presents no CIS-8004 badge (requirements carry no extra.cordonMandate)",
+            ))
+        }
         _ => return Err(rej(RejectCode::ScopeMismatch, "no scopeBit for this purchase")),
     };
 
@@ -511,14 +518,12 @@ async fn evaluate(state: &AppState, req: &CosignRequest, ctx: &mut DecisionConte
             format!("memo reqHash {} != SHA-256(canonical requirements) {}", hex::encode(memo.req_hash), hex::encode(rh)),
         ));
     }
-    let expected = decision_id(&lock_s, tx.nonce(), req.mandate_id, &rh);
-    if memo.decision_id != expected {
-        return Err(rej(
-            RejectCode::MemoMismatch,
-            format!("memo decisionId {} != expected {}", hex::encode(memo.decision_id), hex::encode(expected)),
-        ));
+    // The payer chooses the decision id (docs/WIRE.md): it is in the memo the
+    // agent signs before the Guardian decides. A repeated one is refused below.
+    if memo.decision_id == [0u8; 32] {
+        return Err(rej(RejectCode::MemoMismatch, "memo decisionId must not be all zeroes"));
     }
-    let decision_hex = hex::encode(expected);
+    let decision_hex = hex::encode(memo.decision_id);
     ctx.tx_decision = Some(decision_hex.clone());
 
     // --- 4. Lock Account keys and the agent's k2 signature -----------------
@@ -552,6 +557,8 @@ async fn evaluate(state: &AppState, req: &CosignRequest, ctx: &mut DecisionConte
 
     // --- 5. CIS-8004 merchant badge ----------------------------------------
     let badge = ext.as_ref().and_then(|e| e.merchant_badge.clone());
+    // Origin of the merchant's registered Agent Card: the ZK challenge names it.
+    let mut card_origin: Option<String> = None;
     if node.require_verified_merchant || badge.is_some() {
         if badge.is_none() && ctx.merchant_token_id.is_none() {
             return Err(rej(
@@ -568,6 +575,7 @@ async fn evaluate(state: &AppState, req: &CosignRequest, ctx: &mut DecisionConte
         ctx.badge = serde_json::to_value(&report).ok();
         let agent = res?;
         ctx.merchant_token_id = Some(agent.token_id.0);
+        card_origin = agent.agent_uri.as_deref().map(cordon_core::hashing::url_origin);
     }
 
     // --- 6. CIS-4 delegation credential and ZK presentation ---------------
@@ -583,8 +591,12 @@ async fn evaluate(state: &AppState, req: &CosignRequest, ctx: &mut DecisionConte
                 format!("merchant requires {} statement(s); no zkPresentation supplied", required.len()),
             )
         })?;
-        let origin = requirement
-            .merchant_origin(resource_url.as_deref().or(req.resource_url.as_deref()))
+        // docs/WIRE.md: the origin of the registered Agent Card, so a
+        // presentation relayed through another site fails. Without a badge,
+        // the resource's origin.
+        let origin = card_origin
+            .clone()
+            .or_else(|| requirement.merchant_origin(resource_url.as_deref().or(req.resource_url.as_deref())))
             .ok_or_else(|| rej(RejectCode::RequirementsMismatch, "cannot determine the merchant origin for the ZK challenge"))?;
         let nonce = ext
             .as_ref()
@@ -610,7 +622,7 @@ async fn evaluate(state: &AppState, req: &CosignRequest, ctx: &mut DecisionConte
     }
 
     // --- 7. check_draw simulation -------------------------------------------
-    let intent = intent_hash(req.mandate_id, &transfer.recipient, &transfer.token_id, amount, &rh);
+    let intent = intent_hash(req.mandate_id, &transfer.recipient, &transfer.token_id, amount);
     let params = CheckDrawParams {
         mandate_id: req.mandate_id,
         caller_agent_account: node.agent_account,
@@ -673,13 +685,17 @@ async fn evaluate(state: &AppState, req: &CosignRequest, ctx: &mut DecisionConte
                 reused: true,
             });
         }
-        return Err(match existing.status.as_str() {
-            "settled" => rej(RejectCode::DuplicateDecisionId, format!("decision {decision_hex} is already settled")),
-            _ => rej(
-                RejectCode::NonceBusy,
-                format!("decision {decision_hex} is already reserved for a different transaction"),
-            ),
-        });
+        return Err(rej(
+            RejectCode::DuplicateDecisionId,
+            match existing.status.as_str() {
+                "settled" => format!("decision {decision_hex} is already settled"),
+                "reserved" => format!("decision {decision_hex} is already reserved for a different transaction"),
+                other => format!("decision {decision_hex} was already used ({other})"),
+            },
+        ));
+    }
+    if state.db.audit_by_decision(&decision_hex).map_err(internal)?.is_some() {
+        return Err(rej(RejectCode::DuplicateDecisionId, format!("decision {decision_hex} is already in the audit log")));
     }
     let account = state.ledger.account(&node.lock_account).await.map_err(chain)?;
     let chain_next = account.next_nonce;
@@ -747,7 +763,7 @@ async fn evaluate(state: &AppState, req: &CosignRequest, ctx: &mut DecisionConte
                 pay_to: ctx.pay_to.clone(),
                 asset: ctx.asset.clone(),
                 amount: Some(amount),
-                reason: if check.consent_used { "OK: human consent used".into() } else { "OK".into() },
+                reason: "OK".into(),
                 tx_digest: Some(digest.clone()),
             },
             Decision::Allow,

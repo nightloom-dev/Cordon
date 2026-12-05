@@ -5,7 +5,7 @@ use cordon_core::address::fmt_account;
 use cordon_core::config::{Config, LedgerKind};
 use cordon_facilitator::{FacilitatorParts, FacilitatorState, SettleNotifier, Settings};
 use cordon_guardian::db::Db;
-use cordon_guardian::demo::DemoWorld;
+use cordon_guardian::demo::{DemoWorld, ExternalRegistry};
 use cordon_guardian::{dev as gdev, flows, AppState};
 use serde_json::Value;
 use std::net::SocketAddr;
@@ -23,7 +23,25 @@ impl SettleNotifier for InProcessGuardian {
     }
 }
 
-pub async fn run(guardian_port: u16, facilitator_port: u16, db: Option<PathBuf>, seed: bool) -> Result<()> {
+/// The merchants registry to load: the one named, or the repository's.
+fn registry_path(arg: Option<PathBuf>) -> Option<PathBuf> {
+    match arg {
+        Some(p) if p.as_os_str() == "none" => None,
+        Some(p) => Some(p),
+        None => ["apps/merchants/registry.json", "../apps/merchants/registry.json", "../../apps/merchants/registry.json"]
+            .iter()
+            .map(PathBuf::from)
+            .find(|p| p.is_file()),
+    }
+}
+
+pub async fn run(
+    guardian_port: u16,
+    facilitator_port: u16,
+    db: Option<PathBuf>,
+    seed: bool,
+    registry: Option<PathBuf>,
+) -> Result<()> {
     let mut cfg = Config::from_current_env()?;
     cfg.ledger = LedgerKind::Memory;
     if std::env::var("GUARDIAN_URL").is_err() {
@@ -32,7 +50,18 @@ pub async fn run(guardian_port: u16, facilitator_port: u16, db: Option<PathBuf>,
     if std::env::var("FACILITATOR_URL").is_err() {
         cfg.facilitator_url = format!("http://localhost:{facilitator_port}");
     }
-    let world = DemoWorld::build(cfg)?;
+    let ext = match registry_path(registry) {
+        Some(p) => {
+            let r = ExternalRegistry::load(&p)?;
+            eprintln!("merchants registry {} ({} identities, origin {})", p.display(), r.agents.len(), r.origin);
+            if std::env::var("MERCHANTS_URL").is_err() {
+                cfg.merchants_url = r.origin.clone();
+            }
+            Some(r)
+        }
+        None => None,
+    };
+    let world = DemoWorld::build_with(cfg, ext)?;
     let db = match db {
         Some(p) => {
             if let Some(dir) = p.parent() {
@@ -72,13 +101,15 @@ pub async fn run(guardian_port: u16, facilitator_port: u16, db: Option<PathBuf>,
          \x20 principal    {}\n\
          \x20 lock account {}\n\
          \x20 sponsor      {}\n\
-         \x20 contracts    cordon_mandate <{},0>  CIS-4 <{},0>  CIS-8004 <{},0>\n",
+         \x20 contracts    cordon_mandate <{},0>  CIS-4 <{},0>  CIS-8004 <{},0>\n\
+         \x20 merchants    {}  (mock API: /mock/mandates, /mock/sub-delegate, /mock/nonce/:account)\n",
         acc(&world.principal.address),
         acc(&world.lock_account),
         acc(&world.sponsor.address),
         world.contracts.mandate.index,
         world.contracts.cis4.index,
         world.contracts.cis8004.index,
+        world.cfg.merchants_url,
     );
 
     let g = cordon_guardian::serve(guardian, SocketAddr::from(([0, 0, 0, 0], guardian_port)));

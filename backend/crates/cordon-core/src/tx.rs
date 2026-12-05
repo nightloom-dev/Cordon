@@ -79,10 +79,13 @@ pub struct TxHeaderJson {
     pub nonce: u64,
     /// Seconds since the Unix epoch.
     pub expiry: u64,
+    /// Energy for executing the payload (the SDK's `executionEnergyAmount`).
+    /// The header's energy adds the size and signature cost to it
+    /// ([`v1_base_energy`]). Computed from the payload when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_energy_amount: Option<u64>,
     /// Number of sender signatures the energy is budgeted for (2 for a Lock Account).
     pub num_signatures: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub energy_amount: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sponsor: Option<SponsorJson>,
 }
@@ -90,23 +93,41 @@ pub struct TxHeaderJson {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SponsorJson {
-    pub address: String,
+    /// The sponsor's account (`address` in the decoded form of TECH_SPEC 3.4).
+    #[serde(alias = "address")]
+    pub account: String,
     pub num_signatures: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct TxPayloadJson {
-    /// Transaction type name (`"TokenUpdate"`, …).
+    /// Transaction type: `"tokenUpdate"` (SDK) or `"TokenUpdate"`.
     #[serde(rename = "type")]
     pub ty: String,
     #[serde(default)]
     pub token_id: String,
+    /// The SDK form carries the CBOR of the operations in hex; the decoded
+    /// form a list of operations.
     #[serde(default)]
-    pub operations: Vec<OperationJson>,
-    /// Authoritative CBOR of the operations list (hex), if the producer has it.
+    pub operations: OperationsJson,
+    /// Authoritative CBOR of the operations list (hex), with the decoded form.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operations_cbor_hex: Option<String>,
+}
+
+/// `payload.operations`: CBOR hex (`@concordium/web-sdk`) or decoded.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(untagged)]
+pub enum OperationsJson {
+    Cbor(String),
+    List(Vec<OperationJson>),
+}
+
+impl Default for OperationsJson {
+    fn default() -> Self {
+        OperationsJson::List(vec![])
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -139,7 +160,7 @@ pub struct AmountJson {
 pub struct TxSignaturesJson {
     #[serde(default)]
     pub sender: SignatureMapJson,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub sponsor: SignatureMapJson,
 }
 
@@ -197,8 +218,24 @@ impl ParsedTx {
         self.header.sponsor
     }
 
+    /// The header's energy: size and signatures plus execution.
     pub fn energy(&self) -> u64 {
         self.header.energy_amount.energy
+    }
+
+    /// The part of [`Self::energy`] that pays for executing the payload.
+    pub fn execution_energy(&self) -> u64 {
+        let sender = self
+            .declared_num_signatures
+            .unwrap_or_else(|| self.sender_sigs.num_signatures());
+        let sponsor = self.header.sponsor.map(|_| {
+            self.sponsor_sigs
+                .as_ref()
+                .map(|s| s.num_signatures().max(1))
+                .unwrap_or(1)
+        });
+        self.energy()
+            .saturating_sub(v1_base_energy(u32::from(self.header.payload_size), sender, sponsor))
     }
 
     /// First payload byte (the payload serialization tag).
@@ -346,78 +383,36 @@ impl ParsedTx {
             .map(|s| s.sig.as_slice())
     }
 
-    /// Re-render as the JSON form (payload as structured operations plus the
-    /// authoritative `operationsCborHex`).
+    /// Re-render as JSON in the form `@concordium/web-sdk` writes
+    /// (`Transaction.toJSON`): what the x402 scheme for Concordium carries.
     pub fn to_json(&self) -> SignedTransactionJson {
         let payload = match self.payload.decode() {
-            Ok(Payload::TokenUpdate { payload }) => {
-                let ops_json = payload
-                    .decode_operations()
-                    .map(|ops| {
-                        ops.operations
-                            .iter()
-                            .map(|op| match op {
-                                common::upward::Upward::Known(TokenOperation::Transfer(t)) => {
-                                    OperationJson {
-                                        transfer: Some(TransferJson {
-                                            amount: AmountJson {
-                                                value: t.amount.value().to_string(),
-                                                decimals: t.amount.decimals(),
-                                            },
-                                            recipient: t.recipient.address.to_string(),
-                                            memo_hex: t.memo.as_ref().map(|m| match m {
-                                                CborMemo::Raw(m) | CborMemo::Cbor(m) => {
-                                                    hex::encode(memo_bytes(m))
-                                                }
-                                            }),
-                                        }),
-                                        other: BTreeMap::new(),
-                                    }
-                                }
-                                common::upward::Upward::Known(other) => OperationJson {
-                                    transfer: None,
-                                    other: BTreeMap::from([(
-                                        op_name(other).to_string(),
-                                        serde_json::Value::Object(Default::default()),
-                                    )]),
-                                },
-                                common::upward::Upward::Unknown(_) => OperationJson {
-                                    transfer: None,
-                                    other: BTreeMap::from([(
-                                        "unknown".to_string(),
-                                        serde_json::Value::Null,
-                                    )]),
-                                },
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                Some(TxPayloadJson {
-                    ty: "TokenUpdate".into(),
-                    token_id: payload.token_id.as_ref().to_string(),
-                    operations: ops_json,
-                    operations_cbor_hex: Some(hex::encode(payload.operations.as_ref())),
-                })
-            }
-            _ => Some(TxPayloadJson {
+            Ok(Payload::TokenUpdate { payload }) => TxPayloadJson {
+                ty: "tokenUpdate".into(),
+                token_id: payload.token_id.as_ref().to_string(),
+                operations: OperationsJson::Cbor(hex::encode(payload.operations.as_ref())),
+                operations_cbor_hex: None,
+            },
+            _ => TxPayloadJson {
                 ty: self.type_name(),
                 token_id: String::new(),
-                operations: vec![],
+                operations: OperationsJson::default(),
                 operations_cbor_hex: None,
-            }),
+            },
         };
+        let is_token_update = payload.ty == "tokenUpdate";
         SignedTransactionJson {
             version: 1,
             header: Some(TxHeaderJson {
                 sender: self.header.sender.to_string(),
                 nonce: self.nonce(),
                 expiry: self.expiry_secs(),
+                execution_energy_amount: Some(self.execution_energy()),
                 num_signatures: self
                     .declared_num_signatures
                     .unwrap_or_else(|| self.sender_sigs.num_signatures()),
-                energy_amount: Some(self.energy()),
                 sponsor: self.header.sponsor.map(|a| SponsorJson {
-                    address: a.to_string(),
+                    account: a.to_string(),
                     num_signatures: self
                         .sponsor_sigs
                         .as_ref()
@@ -425,7 +420,7 @@ impl ParsedTx {
                         .unwrap_or(1),
                 }),
             }),
-            payload,
+            payload: Some(payload),
             signatures: TxSignaturesJson {
                 sender: sigs_to_json(&self.sender_sigs),
                 sponsor: self
@@ -434,8 +429,48 @@ impl ParsedTx {
                     .map(sigs_to_json)
                     .unwrap_or_default(),
             },
-            serialized_hex: Some(self.to_serialized_hex()),
+            // Anything but a token update has no JSON form here: carry the bytes.
+            serialized_hex: (!is_token_update).then(|| self.to_serialized_hex()),
         }
+    }
+
+    /// The decoded transfer for people (`{ amount, recipient, memoHex }`).
+    pub fn describe_operations(&self) -> Vec<OperationJson> {
+        let Ok(Payload::TokenUpdate { payload }) = self.payload.decode() else {
+            return vec![];
+        };
+        let Ok(ops) = payload.decode_operations() else {
+            return vec![];
+        };
+        ops.operations
+            .iter()
+            .map(|op| match op {
+                common::upward::Upward::Known(TokenOperation::Transfer(t)) => OperationJson {
+                    transfer: Some(TransferJson {
+                        amount: AmountJson {
+                            value: t.amount.value().to_string(),
+                            decimals: t.amount.decimals(),
+                        },
+                        recipient: t.recipient.address.to_string(),
+                        memo_hex: t.memo.as_ref().map(|m| match m {
+                            CborMemo::Raw(m) | CborMemo::Cbor(m) => hex::encode(memo_bytes(m)),
+                        }),
+                    }),
+                    other: BTreeMap::new(),
+                },
+                common::upward::Upward::Known(other) => OperationJson {
+                    transfer: None,
+                    other: BTreeMap::from([(
+                        op_name(other).to_string(),
+                        serde_json::Value::Object(Default::default()),
+                    )]),
+                },
+                common::upward::Upward::Unknown(_) => OperationJson {
+                    transfer: None,
+                    other: BTreeMap::from([("unknown".to_string(), serde_json::Value::Null)]),
+                },
+            })
+            .collect()
     }
 }
 
@@ -488,6 +523,14 @@ fn sigs_from_json(m: &SignatureMapJson) -> anyhow::Result<TransactionSignature> 
     Ok(TransactionSignature { signatures })
 }
 
+/// Size and signature cost of a V1 transaction (`cost::base_cost`): the
+/// header (2-byte bitmap, 60 bytes, 32 more with a sponsor) and the payload
+/// at 1 per byte, 100 per signature of the sender and the sponsor.
+pub fn v1_base_energy(payload_size: u32, sender_sigs: u32, sponsor_sigs: Option<u32>) -> u64 {
+    let header = 2 + 60 + if sponsor_sigs.is_some() { 32 } else { 0 };
+    header + u64::from(payload_size) + 100 * u64::from(sender_sigs + sponsor_sigs.unwrap_or(0))
+}
+
 /// Energy a sponsored TokenUpdate needs, exactly as `concordium-base`
 /// computes it: base cost for `num_sigs` sender signatures, +2 for the V1
 /// header bitmap, +32 + 100·`sponsor_sigs` for the sponsor.
@@ -530,7 +573,7 @@ impl SignedTransactionJson {
             .payload
             .as_ref()
             .ok_or_else(|| Rejection::new(RejectCode::MalformedTx, "missing payload"))?;
-        if payload.ty != "TokenUpdate" {
+        if !payload.ty.eq_ignore_ascii_case("tokenUpdate") {
             return Err(Rejection::new(
                 RejectCode::ForbiddenTxType,
                 format!(
@@ -557,7 +600,12 @@ impl SignedTransactionJson {
             .token_id
             .parse()
             .map_err(|e| anyhow!("invalid tokenId {:?}: {e:?}", p.token_id))?;
-        let operations: TokenOperations = match &p.operations_cbor_hex {
+        let cbor_hex = match (&p.operations, &p.operations_cbor_hex) {
+            (_, Some(h)) => Some(h.clone()),
+            (OperationsJson::Cbor(h), None) => Some(h.clone()),
+            (OperationsJson::List(_), None) => None,
+        };
+        let operations: TokenOperations = match &cbor_hex {
             Some(cbor_hex) => {
                 let raw = RawCbor::from(hex::decode(cbor_hex.trim())?);
                 TokenOperationsPayload {
@@ -568,8 +616,11 @@ impl SignedTransactionJson {
                 .map_err(|e| anyhow!("operationsCborHex: {e:?}"))?
             }
             None => {
+                let OperationsJson::List(list) = &p.operations else {
+                    unreachable!("handled above")
+                };
                 let mut ops = Vec::new();
-                for op in &p.operations {
+                for op in list {
                     if !op.other.is_empty() {
                         let names: Vec<_> = op.other.keys().cloned().collect();
                         anyhow::bail!("only transfer operations are supported, got {names:?}");
@@ -599,7 +650,7 @@ impl SignedTransactionJson {
             }
         };
         let sponsor = match &h.sponsor {
-            Some(s) => Some((crate::address::parse_account(&s.address)?, s.num_signatures)),
+            Some(s) => Some((crate::address::parse_account(&s.account)?, s.num_signatures)),
             None => None,
         };
         let (mut header, mut encoded) = token_update_energy(
@@ -611,7 +662,7 @@ impl SignedTransactionJson {
             operations,
             sponsor,
         )?;
-        if let Some(cbor_hex) = &p.operations_cbor_hex {
+        if let Some(cbor_hex) = &cbor_hex {
             // Keep the producer's exact operation bytes for the sign hash.
             let raw = RawCbor::from(hex::decode(cbor_hex.trim())?);
             let payload = Payload::TokenUpdate {
@@ -623,8 +674,13 @@ impl SignedTransactionJson {
             encoded = payload.encode();
             header.payload_size = encoded.size();
         }
-        if let Some(e) = h.energy_amount {
-            header.energy_amount = Energy::from(e);
+        if let Some(e) = h.execution_energy_amount {
+            let base = v1_base_energy(
+                u32::from(header.payload_size),
+                h.num_signatures,
+                h.sponsor.as_ref().map(|s| s.num_signatures),
+            );
+            header.energy_amount = Energy::from(base + e);
         }
         let sender_sigs = sigs_from_json(&self.signatures.sender)?;
         let sponsor_sigs = if self.signatures.sponsor.is_empty() {
@@ -998,20 +1054,20 @@ mod tests {
         let h = tx.sign_hash();
 
         let json = tx.to_json();
+        assert!(json.serialized_hex.is_none(), "a token update is written in the SDK's form");
         // Binary form
-        let from_bin = parse_serialized_hex(json.serialized_hex.as_ref().unwrap()).unwrap();
+        let from_bin = parse_serialized_hex(&tx.to_serialized_hex()).unwrap();
         assert_eq!(from_bin.sign_hash(), h);
         assert_eq!(from_bin.tx_hash(), tx.tx_hash());
-        // Pure JSON form (no serializedHex): must rebuild the identical header/payload.
-        let mut pure = json.clone();
-        pure.serialized_hex = None;
+        // JSON form: must rebuild the identical header/payload.
+        let pure = json.clone();
         let reparsed = pure.parse().unwrap();
         assert_eq!(reparsed.sign_hash(), h);
         assert_eq!(reparsed.energy(), tx.energy());
-        // ... also without energyAmount and operationsCborHex (derived).
+        // ... also in the decoded form, without the execution energy (derived).
         let mut minimal = pure.clone();
-        minimal.header.as_mut().unwrap().energy_amount = None;
-        minimal.payload.as_mut().unwrap().operations_cbor_hex = None;
+        minimal.header.as_mut().unwrap().execution_energy_amount = None;
+        minimal.payload.as_mut().unwrap().operations = OperationsJson::List(tx.describe_operations());
         assert_eq!(minimal.parse().unwrap().sign_hash(), h);
 
         let t = reparsed.inspect().unwrap();
@@ -1047,7 +1103,7 @@ mod tests {
             payload: Some(TxPayloadJson {
                 ty: "UpdateCredentialKeys".into(),
                 token_id: String::new(),
-                operations: vec![],
+                operations: OperationsJson::default(),
                 operations_cbor_hex: None,
             }),
             ..Default::default()

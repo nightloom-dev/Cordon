@@ -41,6 +41,12 @@ enum Cmd {
         /// Create and register the demo mandate on start.
         #[arg(long)]
         seed: bool,
+        /// The merchants app's public identities (`registry.json` with its
+        /// `cards/`): registered in the simulated CIS-8004 registry in place
+        /// of the built-in merchants. Default: `apps/merchants/registry.json`
+        /// when it exists; `--registry none` for the built-in ones.
+        #[arg(long, env = "CORDON_DEV_REGISTRY")]
+        registry: Option<PathBuf>,
     },
     /// Generate Ed25519 keys (hex).
     Keygen {
@@ -150,7 +156,9 @@ async fn main() -> Result<()> {
         .try_init();
     let cli = Cli::parse();
     match cli.cmd {
-        Cmd::Dev { guardian_port, facilitator_port, db, seed } => dev::run(guardian_port, facilitator_port, db, seed).await,
+        Cmd::Dev { guardian_port, facilitator_port, db, seed, registry } => {
+            dev::run(guardian_port, facilitator_port, db, seed, registry).await
+        }
         Cmd::Keygen { count, labels } => chain_cmds::keygen(count, labels),
         Cmd::DeployContracts { dry_run, cis4 } => chain_cmds::deploy_contracts(dry_run, cis4).await,
         Cmd::LockSetup { lock_key, k0, k1, k2, k3, threshold, keys_out, fund_from, amount, dry_run } => {

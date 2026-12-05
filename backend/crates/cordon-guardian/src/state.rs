@@ -343,6 +343,9 @@ impl AppState {
             "issuerPubKey": hex::encode(self.issuer.public_key()),
             "pltTokenId": self.cfg.plt_token_id,
             "pltDecimals": self.cfg.plt_decimals,
+            // The SDK's flag for a backend whose chain is not a real one: on
+            // it, the Guardian plays the principal (`/mock/*`, approve, revoke).
+            "mock": self.world.is_some(),
         })
     }
 }

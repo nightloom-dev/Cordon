@@ -163,8 +163,23 @@ mandate being spent, which no node would do. On testnet the sub-agent's payment 
 the orchestrator's key at index 2, with the sub-agent authenticating to the Guardian off
 chain, or a lock account of its own.
 
+The Rust Guardian takes the first: a sub-mandate's payment is signed at index 2 of the lock
+account, and the Guardian accepts that key when it is the holder key of the mandate being spent
+or of a mandate above it. The sub-agent's own key holds its CIS-4 credential and makes its
+zero-knowledge presentations.
+
 ## Mock-only endpoints
 
 The mock backend (`pnpm dev:mock`) adds what a wallet and the contract do on the live network:
 `POST /mock/mandates`, `POST /mock/sub-delegate`, `GET /mock/nonce/:account`. Its
 `GET /health` says `"mock": true`.
+
+The Rust services on a simulated chain (`cordon dev`) answer the same three endpoints and
+say `"mock": true` as well: there the Guardian plays the principal's wallet (it creates the
+mandate, approves a consent and revokes) on a chain that is not Concordium. Each further root
+mandate gets a Lock Account of its own, since a CIS-4 credential is bound to its holder key.
+
+The audit log's Merkle tree is the one `packages/cordon-sdk/src/merkle.ts` checks: a leaf is
+the entry's `entryHash`, a node `SHA-256(left || right)`, an odd node is carried up.
+`GET /api/audit/:seq/proof` also returns the entry's preimage, so a verifier can recompute
+`entryHash` before it walks the proof.

@@ -44,6 +44,8 @@ struct State {
     registered_data: Vec<(Hash32, AccountAddress, Vec<u8>)>,
     time_offset_ms: u64,
     counter: u64,
+    /// Public contract address -> simulated one (`alias_contract`).
+    aliases: BTreeMap<ContractAddress, ContractAddress>,
 }
 
 /// See the module docs.
@@ -81,6 +83,7 @@ impl MemoryLedger {
                 registered_data: vec![],
                 time_offset_ms: 0,
                 counter: 0,
+                aliases: BTreeMap::new(),
             }),
             gctx: GlobalContext::generate("cordon-memory-ledger".into()),
         }
@@ -105,6 +108,20 @@ impl MemoryLedger {
         if target > cur {
             let _ = s.chain.tick_block_time(CDuration::from_millis(target - cur));
         }
+    }
+
+    /// Answer calls to `public` with the contract at `actual`. The simulated
+    /// chain numbers its contracts from 0; this lets it stand in for a
+    /// contract under its testnet address (e.g. the CIS-8004 registry at
+    /// `<12802,0>`, which badges encode).
+    pub fn alias_contract(&self, public: ContractAddress, actual: ContractAddress) {
+        if public != actual {
+            self.state.lock().unwrap().aliases.insert(public, actual);
+        }
+    }
+
+    fn resolve(s: &State, c: ContractAddress) -> ContractAddress {
+        s.aliases.get(&c).copied().unwrap_or(c)
     }
 
     /// Register a PLT (id, decimals).
@@ -132,6 +149,10 @@ impl MemoryLedger {
                 tokens: BTreeMap::new(),
             },
         );
+    }
+
+    pub fn has_account(&self, address: &AccountAddress) -> bool {
+        self.state.lock().unwrap().accounts.contains_key(address)
     }
 
     /// Mint PLT units to an account.
@@ -242,7 +263,7 @@ impl MemoryLedger {
     ) -> Result<TxOutcome, LedgerError> {
         let payload = UpdateContractPayload {
             amount: Amount::zero(),
-            address: contract,
+            address: Self::resolve(s, contract),
             receive_name: receive_name(receive_name_s)?,
             message: OwnedParameter::try_from(param).map_err(mem_err)?,
         };
@@ -588,7 +609,7 @@ impl Ledger for MemoryLedger {
             .unwrap_or_else(view_invoker);
         let payload = UpdateContractPayload {
             amount: Amount::zero(),
-            address: contract,
+            address: Self::resolve(&s, contract),
             receive_name: receive_name(receive_name_s)?,
             message: OwnedParameter::try_from(param).map_err(mem_err)?,
         };

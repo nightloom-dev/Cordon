@@ -1,22 +1,25 @@
-//! Binary Merkle tree over audit entry hashes (RFC 6962-style domain
-//! separation):
+//! Binary Merkle tree over audit entry hashes, as the SDK's browser verifier
+//! (`packages/cordon-sdk/src/merkle.ts`) computes it:
 //!
-//! * `leaf = SHA-256(0x00 ‖ entryHash)`
-//! * `node = SHA-256(0x01 ‖ left ‖ right)`
+//! * a leaf is the entry's `entryHash`;
+//! * `node = SHA-256(left ‖ right)`;
 //! * an odd node at the end of a level is carried up unchanged.
 //!
 //! Proof steps name the *sibling's* position: `"left"` means
-//! `node = H(0x01 ‖ sibling ‖ acc)`, `"right"` means `H(0x01 ‖ acc ‖ sibling)`.
+//! `node = H(sibling ‖ acc)`, `"right"` means `H(acc ‖ sibling)`.
+//!
+//! Leaves and nodes share one hash: a verifier also checks that the entry's
+//! preimage hashes to `entryHash` (`/api/audit/:seq/proof` returns both).
 
 use crate::hashing::{sha256_parts, Hash32};
 use serde::{Deserialize, Serialize};
 
 pub fn leaf_hash(entry_hash: &Hash32) -> Hash32 {
-    sha256_parts(&[&[0x00], entry_hash])
+    *entry_hash
 }
 
 pub fn node_hash(left: &Hash32, right: &Hash32) -> Hash32 {
-    sha256_parts(&[&[0x01], left, right])
+    sha256_parts(&[left, right])
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -131,5 +134,15 @@ mod tests {
         let json = serde_json::to_value(&p[0]).unwrap();
         assert_eq!(json["position"], "left");
         assert_eq!(root(&[a]), leaf_hash(&a));
+    }
+
+    /// The SDK's `merkleTree` over three leaves (`packages/cordon-sdk/test`).
+    #[test]
+    fn matches_the_sdk_tree() {
+        let a = [1u8; 32];
+        let b = [2u8; 32];
+        let c = [3u8; 32];
+        let ab = sha256(&[a, b].concat());
+        assert_eq!(root(&[a, b, c]), sha256(&[ab, c].concat()));
     }
 }

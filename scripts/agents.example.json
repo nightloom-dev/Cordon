@@ -1,0 +1,48 @@
+[
+  {
+    "slug": "orchestrator",
+    "keyPath": "../secrets/orchestrator.export",
+    "agentUri": "https://merchants.example.org/.well-known/cards/orchestrator.json",
+    "cardPath": "../data/registered-cards/orchestrator.json",
+    "tokenEnv": "DEMO_AGENT_TOKEN_ID"
+  },
+  {
+    "slug": "subagent-sol",
+    "keyPath": "../secrets/subagent-sol.export",
+    "agentUri": "https://merchants.example.org/.well-known/cards/subagent-sol.json",
+    "cardPath": "../data/registered-cards/subagent-sol.json",
+    "tokenEnv": "DEMO_SUBAGENT_SOL_TOKEN_ID",
+    "cis8": {
+      "namespace": "solana",
+      "keyType": "ed25519",
+      "proofScheme": "solana-ed25519",
+      "secretEnv": "SUBAGENT_SOL_SECRET_HEX"
+    }
+  },
+  {
+    "slug": "merchant-a",
+    "keyPath": "../secrets/merchant-a.export",
+    "agentUri": "https://merchants.example.org/.well-known/cards/merchant-a.json",
+    "cardPath": "../data/registered-cards/merchant-a.json",
+    "badgeEnv": "MERCHANT_A_BADGE"
+  },
+  {
+    "slug": "merchant-b",
+    "keyPath": "../secrets/merchant-b.export",
+    "agentUri": "https://merchants.example.org/.well-known/cards/merchant-b.json",
+    "cardPath": "../data/registered-cards/merchant-b.json",
+    "badgeEnv": "MERCHANT_B_BADGE"
+  },
+  {
+    "slug": "rogue-tampered",
+    "keyPath": "../secrets/rogue-tampered.export",
+    "agentUri": "https://merchants.example.org/.well-known/cards/rogue-tampered.json",
+    "cardPath": "../data/registered-cards/rogue-tampered.json"
+  },
+  {
+    "slug": "rogue-sybil",
+    "keyPath": "../secrets/rogue-sybil.export",
+    "agentUri": "https://merchants.example.org/.well-known/cards/rogue-sybil.json",
+    "cardPath": "../data/registered-cards/rogue-sybil.json"
+  }
+]

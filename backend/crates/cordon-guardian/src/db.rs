@@ -70,6 +70,10 @@ CREATE TABLE IF NOT EXISTS audit_entries (
     entry_hash TEXT NOT NULL,
     created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS mandate_labels (
+    mandate_id INTEGER PRIMARY KEY,
+    label TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS audit_anchors (
     epoch INTEGER PRIMARY KEY,
     merkle_root TEXT NOT NULL,
@@ -384,6 +388,25 @@ impl Db {
             )
         })?;
         Ok(())
+    }
+
+    /// A name for people (the dashboard's), set when the mandate is created.
+    pub fn set_mandate_label(&self, id: u64, label: &str) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO mandate_labels (mandate_id, label) VALUES (?1, ?2)
+                 ON CONFLICT(mandate_id) DO UPDATE SET label = excluded.label",
+                params![id as i64, label],
+            )
+        })?;
+        Ok(())
+    }
+
+    pub fn mandate_label(&self, id: u64) -> Result<Option<String>> {
+        self.with(|c| {
+            c.query_row("SELECT label FROM mandate_labels WHERE mandate_id = ?1", [id as i64], |r| r.get(0))
+                .optional()
+        })
     }
 
     pub fn mandate_meta(&self, id: u64) -> Result<Option<MandateMeta>> {

@@ -60,7 +60,7 @@ fn leaked_k2(state: &AppState, mandate_id: u64, holder: [u8; 32]) -> ApiResult<I
         candidates.push(k.clone());
     }
     if let Some(w) = &state.world {
-        candidates.push(hex::encode(w.k2.signing.to_bytes()));
+        candidates.extend(w.agent_keys().iter().map(|k| hex::encode(k.signing.to_bytes())));
     }
     for c in candidates {
         if let Ok(k) = IndexedKey::from_secret_hex(0, 2, &c) {
@@ -106,7 +106,7 @@ async fn plt_balance(state: &AppState, lock: &AccountAddress, token: &str) -> Op
 fn node_error_code(raw: &str) -> &'static str {
     let l = raw.to_ascii_lowercase();
     if l.contains("signature") {
-        "INVALID_SIGNATURE_THRESHOLD"
+        "THRESHOLD_NOT_MET"
     } else if l.contains("nonce") {
         "NONCE_TOO_LARGE_OR_DUPLICATE"
     } else if l.contains("energy") || l.contains("balance") || l.contains("fund") {
@@ -172,7 +172,7 @@ pub async fn leaked_key(state: &AppState, req: AttackRequest) -> ApiResult<Value
                         Some(fmt_account(&attacker)),
                         Some(amount),
                         &digest,
-                        format!("ATTACK_BLOCKED: L1_NODE — single-signature transfer with leaked k2 refused by the node: {raw}"),
+                        code.to_string(),
                     )?;
                     let body = json!({
                         "blocked": true,
@@ -209,7 +209,7 @@ pub async fn leaked_key(state: &AppState, req: AttackRequest) -> ApiResult<Value
                         Some(fmt_account(&attacker)),
                         Some(amount),
                         &digest,
-                        "ATTACK_NOT_BLOCKED: the node accepted a k2-only transfer (Lock Account threshold misconfigured)".into(),
+                        "ATTACK_NOT_BLOCKED".into(),
                     )?;
                     Ok(json!({
                         "blocked": false,
@@ -258,6 +258,10 @@ pub async fn leaked_key(state: &AppState, req: AttackRequest) -> ApiResult<Value
             let ctx = DecisionContext {
                 mandate_id: node.id,
                 lock_account: Some(lock_s.clone()),
+                // What the attacker is after: the whole balance, to their account.
+                pay_to: Some(fmt_account(&attacker)),
+                asset: Some(token.clone()),
+                amount: Some(req.amount.unwrap_or(0)),
                 tx_digest: Some(digest.clone()),
                 source: Some("attack"),
                 ..Default::default()
