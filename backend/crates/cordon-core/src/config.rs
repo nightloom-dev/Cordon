@@ -82,8 +82,6 @@ pub struct Config {
     pub va_verifier_url: Option<String>,
     /// Guardian SQLite path.
     pub guardian_db: PathBuf,
-    /// Directory of compiled contract modules (`contracts/concordium-out`).
-    pub contracts_out_dir: PathBuf,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -162,10 +160,6 @@ impl Config {
             internal_token,
             va_verifier_url: var("VA_VERIFIER_URL"),
             guardian_db: PathBuf::from(var_or("GUARDIAN_DB_PATH", "./data/guardian.sqlite")),
-            contracts_out_dir: PathBuf::from(var_or(
-                "CORDON_CONTRACTS_OUT",
-                "./contracts/concordium-out",
-            )),
             network,
         })
     }

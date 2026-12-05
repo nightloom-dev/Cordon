@@ -111,18 +111,38 @@ impl<T: serde::de::DeserializeOwned, St: Send + Sync> axum::extract::FromRequest
 // ---------------------------------------------------------------------------
 
 async fn health(State(s): S) -> Json<Value> {
-    Json(s.health_json())
+    let mut v = s.health_json();
+    // The facilitator's sponsor pays the fees: its CCD (micro-CCD, a string).
+    if let Some(sponsor) = s.sponsor {
+        let read = tokio::time::timeout(std::time::Duration::from_secs(3), s.ledger.account(&sponsor)).await;
+        v["sponsorCcdBalance"] = match read {
+            Ok(Ok(a)) => json!(a.ccd_micro.to_string()),
+            _ => Value::Null,
+        };
+    }
+    Json(v)
 }
 
 async fn va_create(State(s): S, Body(b): Body<flows::VaSessionRequest>) -> ApiResult<Json<Value>> {
     ok(flows::va_create(&s, b).await?)
 }
 
+/// On the simulated chain there is no ID App to scan the QR: a session
+/// attests itself (`demo-attest`) once it is this old, as the SDK mock's does.
+const WORLD_VA_SELF_ATTEST_MS: u64 = 3_000;
+
 async fn va_get(State(s): S, Path(id): Path<String>) -> ApiResult<Json<Value>> {
-    let row = s
+    let mut row = s
         .db
         .va_session(&id)?
         .ok_or_else(|| ApiError::not_found(format!("no V&A session {id}")))?;
+    if s.world.is_some() && row.status == "pending" && s.now_ms().saturating_sub(row.created_at) >= WORLD_VA_SELF_ATTEST_MS {
+        flows::va_demo_attest(&s, &id).await?;
+        row = s
+            .db
+            .va_session(&id)?
+            .ok_or_else(|| ApiError::not_found(format!("no V&A session {id}")))?;
+    }
     ok(flows::va_status_json(&row))
 }
 
@@ -157,6 +177,30 @@ async fn va_demo_attest(State(s): S, Path(id): Path<String>) -> ApiResult<Json<V
 struct MandatesQuery {
     principal: Option<String>,
     lock_account: Option<String>,
+    /// Every mandate on its own instead of the roots with their sub-mandates nested.
+    #[serde(default)]
+    flat: bool,
+}
+
+/// A mandate with its sub-mandates nested in `children` (`MandateView`);
+/// `childIds` keeps their ids.
+pub fn mandate_tree<'a>(
+    s: &'a AppState,
+    view: &'a cordon_core::mandate::MandateView,
+    cache: &'a mut HashMap<String, LockBalances>,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ApiResult<Value>> + Send + 'a>> {
+    Box::pin(async move {
+        let mut v = mandate_json(s, view, cache).await;
+        let mut kids = vec![];
+        for id in &view.children {
+            if let Some(child) = s.mandates.get_mandate(*id).await? {
+                kids.push(mandate_tree(s, &child, &mut *cache).await?);
+            }
+        }
+        v["childIds"] = json!(view.children);
+        v["children"] = Value::Array(kids);
+        Ok(v)
+    })
 }
 
 async fn mandates_list(State(s): S, Query(q): Query<MandatesQuery>) -> ApiResult<Json<Value>> {
@@ -184,7 +228,11 @@ async fn mandates_list(State(s): S, Query(q): Query<MandatesQuery>) -> ApiResult
         if lock.is_some_and(|l| l != v.node.lock_account) {
             continue;
         }
-        out.push(mandate_json(&s, &v, &mut cache).await);
+        if q.flat {
+            out.push(mandate_json(&s, &v, &mut cache).await);
+        } else if v.node.parent_id.is_none() {
+            out.push(mandate_tree(&s, &v, &mut cache).await?);
+        }
     }
     ok(json!({ "mandates": out }))
 }
@@ -208,13 +256,18 @@ pub async fn expected_nonce(s: &AppState, lock: &cordon_core::base::contracts_co
 }
 
 async fn mandate_get(State(s): S, Path(id): Path<String>) -> ApiResult<Json<Value>> {
-    let id = parse_id(&id)?;
+    ok(mandate_details(&s, parse_id(&id)?).await?)
+}
+
+/// `GET /api/mandates/:id`: the mandate (sub-mandates nested), its pending
+/// consents, and on testnet the published agent key.
+pub async fn mandate_details(s: &AppState, id: u64) -> ApiResult<Value> {
     let view = s
         .mandates
         .get_mandate(id)
         .await?
         .ok_or_else(|| ApiError::not_found(format!("mandate {id} does not exist")))?;
-    let mandate = mandate_json(&s, &view, &mut HashMap::new()).await;
+    let mandate = mandate_tree(s, &view, &mut HashMap::new()).await?;
     let now = s.now_ms();
     let mut pending = vec![];
     for intent in s.db.consent_intents(id)? {
@@ -225,18 +278,29 @@ async fn mandate_get(State(s): S, Path(id): Path<String>) -> ApiResult<Json<Valu
         }
     }
     let holder = view.node.cis4_holder_key.0;
+    let lock_k2 = s
+        .ledger
+        .account(&view.node.lock_account)
+        .await
+        .ok()
+        .and_then(|a| a.access.key(0, 2).copied());
     let mut leaked = Value::Null;
     if s.settings.expose_demo_keys {
         let mut candidates: Vec<String> = vec![];
         if let Some(m) = s.db.mandate_meta(id)? {
             candidates.extend(m.demo_privkey_k2);
         }
+        if let Some(w) = &s.world {
+            candidates.extend(w.k2_for(&view.node.lock_account).map(|k| hex::encode(k.signing.to_bytes())));
+        }
         candidates.extend(s.cfg.demo_agent_k2_privkey_hex.clone());
         for c in candidates {
             if let Ok(k) = IndexedKey::from_secret_hex(0, 2, &c) {
-                if k.public() == holder {
+                // The mandate's own key, or (a sub-mandate spending from its
+                // parent's Lock Account) the account's agent key at index 2.
+                if k.public() == holder || Some(k.public()) == lock_k2 {
                     leaked = json!({
-                        "pubKeyHex": hex::encode(holder),
+                        "pubKeyHex": hex::encode(k.public()),
                         "privKeyHex": hex::encode(k.signing.to_bytes()),
                         "lockAccount": fmt_account(&view.node.lock_account),
                         "note": "testnet demo only: this k2 is deliberately published; the Lock Account needs 2 of 4 signatures",
@@ -267,7 +331,7 @@ async fn mandate_get(State(s): S, Path(id): Path<String>) -> ApiResult<Json<Valu
             "agentKeyIndex": 2,
         })
     });
-    ok(json!({
+    Ok(json!({
         "mandate": mandate,
         "pendingConsents": pending,
         "leakedKeyDemo": leaked,
@@ -275,12 +339,21 @@ async fn mandate_get(State(s): S, Path(id): Path<String>) -> ApiResult<Json<Valu
         "credentialStatus": credential_status,
         "ancestors": lineage,
         "lockAccess": lock_access,
-        "nextNonce": expected_nonce(&s, &view.node.lock_account).await,
+        "nextNonce": expected_nonce(s, &view.node.lock_account).await,
     }))
 }
 
 async fn mandate_revoke(State(s): S, Path(id): Path<String>, Body(b): Body<flows::RevokeBody>) -> ApiResult<Json<Value>> {
-    ok(flows::revoke(&s, parse_id(&id)?, b).await?)
+    let id = parse_id(&id)?;
+    // On the simulated chain there is no wallet: the Guardian plays the
+    // principal and sends `revoke_branch` itself.
+    if s.world.is_some() {
+        let revoked = s.mandates.get_mandate(id).await?.is_some_and(|v| v.effective_revoked);
+        if !revoked {
+            return ok(dev::dev_revoke(&s, id).await?);
+        }
+    }
+    ok(flows::revoke(&s, id, b).await?)
 }
 
 async fn pll_export(State(s): S, Path(id): Path<String>) -> ApiResult<Json<Value>> {
@@ -395,6 +468,15 @@ async fn consent_get(State(s): S, Path(intent): Path<String>) -> ApiResult<Json<
 }
 
 async fn consent_approve(State(s): S, Path(intent): Path<String>, Body(b): Body<flows::ApproveBody>) -> ApiResult<Json<Value>> {
+    // On the simulated chain the Guardian plays the principal's wallet.
+    if s.world.is_some() {
+        if let Some(h) = crate::chain_ops::parse_hash_hex(&intent) {
+            let approved = s.mandates.get_consent(h).await?.is_some_and(|c| c.approved);
+            if !approved {
+                return ok(dev::dev_approve(&s, &intent).await?);
+            }
+        }
+    }
     ok(flows::approve_consent(&s, &intent, b).await?)
 }
 

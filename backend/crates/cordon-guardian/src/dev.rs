@@ -6,14 +6,15 @@
 
 use crate::agent;
 use crate::cosign::{self, CosignRequest};
-use crate::demo::{demo_offers, DemoMandateParams, DemoWorld, SUBAGENT_TOKEN_ID};
+use crate::demo::{demo_offers, DemoMandateParams, DemoWorld};
 use crate::error::{ApiError, ApiResult};
 use crate::flows::{self, de_opt_u64};
 use crate::state::AppState;
 use axum::extract::{Path, Query, State};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use cordon_core::address::fmt_account;
+use cordon_core::address::{fmt_account, parse_account};
+use cordon_core::mandate::P11LockRecipients;
 use cordon_core::errors::RejectCode;
 use cordon_core::tx::SignedTransactionJson;
 use serde::Deserialize;
@@ -34,6 +35,11 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/api/dev/consents/:intent/approve", post(approve))
         .route("/api/dev/time/advance", post(advance_time))
         .route("/api/dev/purchase", post(purchase))
+        // The SDK's mock-backend endpoints (`GuardianClient.mock*`): what the
+        // principal's wallet and the node do on the live network.
+        .route("/mock/mandates", post(mock_create_mandate))
+        .route("/mock/sub-delegate", post(mock_sub_delegate))
+        .route("/mock/nonce/:account", get(mock_nonce))
 }
 
 fn world_of(s: &AppState) -> ApiResult<Arc<DemoWorld>> {
@@ -104,6 +110,46 @@ pub struct DevMandateBody {
     /// Skip the automatic Verify & Access demo attestation.
     #[serde(default)]
     pub skip_va: bool,
+    /// ISO 8601, in place of `expiryMs` (the SDK's `CreateMandateParams`).
+    #[serde(default)]
+    pub expiry: Option<String>,
+    #[serde(default, deserialize_with = "de_opt_u64")]
+    pub max_depth: Option<u64>,
+    /// `"Any"` or `{ "Limited": [accounts] }`.
+    #[serde(default)]
+    pub recipients: Option<Value>,
+    #[serde(default)]
+    pub label: Option<String>,
+    /// The principal is the simulated world's: accepted and ignored.
+    #[serde(default)]
+    pub principal_account: Option<String>,
+}
+
+fn iso_ms(name: &str, s: &str) -> ApiResult<u64> {
+    chrono::DateTime::parse_from_rfc3339(s.trim())
+        .map(|d| d.timestamp_millis().max(0) as u64)
+        .map_err(|e| ApiError::bad_request(format!("{name} is not an ISO 8601 date: {e}")))
+}
+
+fn recipients_arg(v: Option<&Value>) -> ApiResult<Option<P11LockRecipients>> {
+    match v {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if s == "Any" => Ok(Some(P11LockRecipients::Any)),
+        Some(Value::Object(o)) if o.get("Limited").is_some_and(Value::is_array) => {
+            let list = o["Limited"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|a| {
+                    a.as_str()
+                        .ok_or_else(|| ApiError::bad_request("recipients.Limited holds account addresses"))
+                        .and_then(|a| parse_account(a).map_err(|e| ApiError::bad_request(format!("recipients: {e}"))))
+                })
+                .collect::<ApiResult<Vec<_>>>()?;
+            Ok(Some(P11LockRecipients::Limited(list)))
+        }
+        Some(other) => Err(ApiError::bad_request(format!("recipients must be \"Any\" or {{\"Limited\": [...]}}, got {other}"))),
+    }
 }
 
 /// Verify & Access (demo attestation) + `create_mandate` + register-local:
@@ -132,29 +178,48 @@ pub async fn dev_create_mandate(s: &AppState, b: DevMandateBody) -> ApiResult<Va
         vaa_hash = va["vaaTxHash"].as_str().and_then(crate::chain_ops::parse_hash_hex);
     }
     let d = DemoMandateParams::default();
+    let expiry_ms = match (&b.expiry_ms, &b.expiry) {
+        (Some(ms), _) => Some(*ms),
+        (None, Some(iso)) => Some(iso_ms("expiry", iso)?),
+        (None, None) => None,
+    };
+    let recipients = recipients_arg(b.recipients.as_ref())?.unwrap_or_else(|| d.recipients.clone());
     let p = DemoMandateParams {
         total_cap: b.total_cap.unwrap_or(d.total_cap),
         max_per_tx: b.max_per_tx.unwrap_or(d.max_per_tx),
         daily_limit: b.daily_limit.unwrap_or(d.daily_limit),
         human_consent_threshold: b.human_consent_threshold.unwrap_or(d.human_consent_threshold),
-        expiry_ms: b.expiry_ms,
+        expiry_ms,
+        max_depth: b.max_depth.map(|v| v.min(u8::MAX as u64) as u8).unwrap_or(d.max_depth),
+        recipients,
         allowed_scope_mask: b.allowed_scope_mask.unwrap_or(d.allowed_scope_mask),
         require_verified_merchant: b.require_verified_merchant.unwrap_or(d.require_verified_merchant),
         vaa_anchor_hash: vaa_hash,
         ..d
     };
+    // The first root mandate takes the world's Lock Account; each further
+    // one a new Lock Account (its `k2` holds one CIS-4 credential).
+    let (lock, k2) = if s.db.credential(&hex::encode(w.k2.public()))?.is_none() {
+        (w.lock_account, w.k2.clone())
+    } else {
+        w.new_lock()?
+    };
+    let p = DemoMandateParams { lock: Some((lock, k2.clone())), ..p };
     let (id, out) = w.create_mandate(&p)?;
     let reg = flows::register_local(
         s,
         flows::RegisterLocalRequest {
             create_tx_hash: Some(out.tx_hash.clone()),
             mandate_id: id,
-            lock_account: fmt_account(&w.lock_account),
-            agent_pub_key: hex::encode(w.k2.public()),
-            agent_priv_key_demo: Some(hex::encode(w.k2.signing.to_bytes())),
+            lock_account: fmt_account(&lock),
+            agent_pub_key: hex::encode(k2.public()),
+            agent_priv_key_demo: Some(hex::encode(k2.signing.to_bytes())),
         },
     )
     .await?;
+    if let Some(l) = b.label.as_deref().filter(|l| !l.trim().is_empty()) {
+        s.db.set_mandate_label(id, l.trim())?;
+    }
     Ok(json!({
         "mandateId": id,
         "createTxHash": out.tx_hash,
@@ -197,7 +262,7 @@ pub async fn dev_sub_delegate(s: &AppState, parent: u64, b: DevSubDelegateBody) 
         sender,
         parent,
         w.subagent.address,
-        SUBAGENT_TOKEN_ID,
+        w.subagent_token_id,
         w.subagent_key.verifying_key().to_bytes(),
         b.total_cap.unwrap_or(10_000_000),
         b.max_per_tx.unwrap_or(2_000_000),
@@ -340,7 +405,8 @@ pub async fn dev_purchase(s: &AppState, b: PurchaseBody) -> ApiResult<Value> {
         let nonce = crate::api::expected_nonce(s, &lock)
             .await
             .ok_or_else(|| ApiError::unavailable("cannot read the Lock Account nonce"))?;
-        let draft = agent::draft_payment(&pr, lock, nonce, s.now_ms() / 1000 + 50, b.mandate_id, s.cfg.plt_decimals, &w.k2)?;
+        let k2 = w.k2_for(&lock).unwrap_or_else(|| w.k2.clone());
+        let draft = agent::draft_payment(&pr, lock, nonce, s.now_ms() / 1000 + 50, b.mandate_id, s.cfg.plt_decimals, &k2)?;
         let mut zk = None;
         if !b.skip_zk {
             if let Some(req) = draft.prove_request(&holder_hex) {
@@ -421,4 +487,128 @@ pub async fn dev_purchase(s: &AppState, b: PurchaseBody) -> ApiResult<Value> {
 
 async fn purchase(State(s): S, Json(b): Json<PurchaseBody>) -> ApiResult<Json<Value>> {
     Ok(Json(dev_purchase(&s, b).await?))
+}
+
+// ---------------------------------------------------------------------------
+// The SDK's mock-backend endpoints
+// ---------------------------------------------------------------------------
+
+/// `POST /mock/mandates` (`CreateMandateParams`): the principal creates and
+/// registers a root mandate. Answers like `GET /api/mandates/:id`.
+async fn mock_create_mandate(State(s): S, crate::api::Body(b): crate::api::Body<DevMandateBody>) -> ApiResult<Json<Value>> {
+    let created = dev_create_mandate(&s, b).await?;
+    let id = created["mandateId"]
+        .as_u64()
+        .ok_or_else(|| ApiError::internal("create_mandate returned no id"))?;
+    Ok(Json(crate::api::mandate_details(&s, id).await?))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MockSubDelegateBody {
+    #[serde(deserialize_with = "flows::de_u64")]
+    pub parent_id: u64,
+    /// Empty: the simulated sub-agent's account.
+    #[serde(default)]
+    pub child_agent_account: Option<String>,
+    #[serde(default, deserialize_with = "de_opt_u64")]
+    pub child_agent_token_id: Option<u64>,
+    /// Empty: the simulated sub-agent's key (the Guardian can prove with it).
+    #[serde(default)]
+    pub child_cis4_holder_key: Option<String>,
+    #[serde(deserialize_with = "flows::de_u64")]
+    pub total_cap: u64,
+    #[serde(deserialize_with = "flows::de_u64")]
+    pub max_per_tx: u64,
+    #[serde(deserialize_with = "flows::de_u64")]
+    pub daily_limit: u64,
+    #[serde(deserialize_with = "flows::de_u64")]
+    pub human_consent_threshold: u64,
+    /// ISO 8601.
+    pub expiry: String,
+    #[serde(deserialize_with = "flows::de_u64")]
+    pub allowed_scope_mask: u64,
+    #[serde(default)]
+    pub recipients: Option<Value>,
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+/// `POST /mock/sub-delegate`: the parent's agent calls `sub_delegate`. The
+/// contract's refusal is an answer (`409 { ok: false, rejectCode, reason }`).
+async fn mock_sub_delegate(State(s): S, crate::api::Body(b): crate::api::Body<MockSubDelegateBody>) -> ApiResult<Json<Value>> {
+    let w = world_of(&s)?;
+    let parent = s
+        .mandates
+        .get_mandate(b.parent_id)
+        .await?
+        .ok_or_else(|| ApiError::not_found(format!("mandate {} does not exist", b.parent_id)))?;
+    let child_account = match b.child_agent_account.as_deref().filter(|a| !a.trim().is_empty()) {
+        Some(a) => parse_account(a).map_err(|e| ApiError::bad_request(format!("childAgentAccount: {e}")))?,
+        None => w.subagent.address,
+    };
+    let holder: [u8; 32] = match b.child_cis4_holder_key.as_deref().filter(|k| !k.trim().is_empty()) {
+        Some(k) => crate::chain_ops::parse_hash_hex(k)
+            .ok_or_else(|| ApiError::bad_request("childCis4HolderKey must be 32 bytes of hex"))?,
+        // The sub-agent's key, or a new one once it holds a credential.
+        None => {
+            let first = w.subagent_key.verifying_key().to_bytes();
+            if s.db.credential(&hex::encode(first))?.is_none() {
+                first
+            } else {
+                w.new_subagent_key()?.verifying_key().to_bytes()
+            }
+        }
+    };
+    let p = cordon_core::mandate::SubDelegateParams {
+        parent_id: b.parent_id,
+        child_agent_account: child_account,
+        child_agent_token_id: b.child_agent_token_id.unwrap_or(w.subagent_token_id),
+        child_cis4_holder_key: cordon_core::base::contracts_common::PublicKeyEd25519(holder),
+        total_cap: b.total_cap,
+        max_per_tx: b.max_per_tx,
+        daily_limit: b.daily_limit,
+        human_consent_threshold: b.human_consent_threshold,
+        expiry: cordon_core::mandate::ts_ms(iso_ms("expiry", &b.expiry)?),
+        allowed_scope_mask: b.allowed_scope_mask,
+        recipients: recipients_arg(b.recipients.as_ref())?.unwrap_or(P11LockRecipients::Any),
+    };
+    let out = w.sub_delegate_params(parent.node.agent_account, &p)?;
+    if !out.success {
+        let r = crate::chain_ops::outcome_rejection(&out);
+        return Err(ApiError {
+            status: axum::http::StatusCode::CONFLICT,
+            body: json!({ "ok": false, "rejectCode": r.code.as_str(), "reason": r.reason() }),
+        });
+    }
+    let rv = out.return_value.clone().unwrap_or_default();
+    let child: u64 = cordon_core::mandate::from_return(&hex::decode(rv).map_err(|e| ApiError::internal(e.to_string()))?)?;
+    flows::register_local(
+        &s,
+        flows::RegisterLocalRequest {
+            create_tx_hash: Some(out.tx_hash.clone()),
+            mandate_id: child,
+            lock_account: fmt_account(&parent.node.lock_account),
+            agent_pub_key: hex::encode(holder),
+            agent_priv_key_demo: None,
+        },
+    )
+    .await?;
+    if let Some(l) = b.label.as_deref().filter(|l| !l.trim().is_empty()) {
+        s.db.set_mandate_label(child, l.trim())?;
+    }
+    let mut v = crate::api::mandate_details(&s, child).await?;
+    v["ok"] = json!(true);
+    v["subDelegateTxHash"] = json!(out.tx_hash);
+    Ok(Json(v))
+}
+
+/// `GET /mock/nonce/:account`: the next nonce the Guardian will accept (the
+/// chain's, plus the payments it co-signed that are still in flight).
+async fn mock_nonce(State(s): S, Path(account): Path<String>) -> ApiResult<Json<Value>> {
+    let a = parse_account(&account).map_err(|e| ApiError::bad_request(format!("account: {e}")))?;
+    let nonce = crate::api::expected_nonce(&s, &a)
+        .await
+        .ok_or_else(|| ApiError::unavailable("cannot read the account's nonce"))?;
+    Ok(Json(json!({ "account": fmt_account(&a), "nonce": nonce })))
 }

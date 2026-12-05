@@ -11,6 +11,7 @@
       "!**/fixtures/*.json",
       "!contracts",
       "!backend",
+      "!data",
       "!pnpm-lock.yaml",
       "!**/*.md",
       "!apps/dashboard/tsconfig.json",

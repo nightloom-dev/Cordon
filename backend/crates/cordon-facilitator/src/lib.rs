@@ -36,7 +36,7 @@ use cordon_core::base::id::types::GlobalContext;
 use cordon_core::chain::{AccountSigner, InvokeOutcome, LedgerError, SharedLedger, TxOutcome};
 use cordon_core::config::Config;
 use cordon_core::errors::RejectCode;
-use cordon_core::hashing::{decision_id, req_hash, zk_challenge, Hash32};
+use cordon_core::hashing::{req_hash, zk_challenge, Hash32};
 use cordon_core::mandate::{from_return, to_param, GetMandateParams, MandateView};
 use cordon_core::tx::{check_signatures, ParsedTx};
 use cordon_core::x402::{select_requirement, ExactRequirement, PaymentPayload, SCHEME_EXACT, X402_VERSION};
@@ -499,9 +499,10 @@ pub async fn verify(st: &FacilitatorState, body: &FacilitatorBody, for_settle: b
         if memo.mandate_id != proof.mandate_id {
             return Err(bad(0, "memo_mismatch", format!("memo mandateId {} != cordonProof.mandateId {}", memo.mandate_id, proof.mandate_id)));
         }
-        let did = decision_id(&fmt_account(&sender), tx.nonce(), proof.mandate_id, &rh);
-        if memo.decision_id != did || !proof.decision_id.eq_ignore_ascii_case(&hex::encode(did)) {
-            return Err(bad(0, "memo_mismatch", "decisionId does not match (lockAccount, nonce, mandateId, reqHash)"));
+        // The payer chooses the decision id (docs/WIRE.md); the proof repeats the memo's.
+        let did = memo.decision_id;
+        if !proof.decision_id.trim().eq_ignore_ascii_case(&hex::encode(did)) {
+            return Err(bad(0, "memo_mismatch", "cordonProof.decisionId is not the memo's decisionId"));
         }
         let holder: Hash32 = hex::decode(proof.cis4_holder_key.trim())
             .ok()
@@ -527,8 +528,28 @@ pub async fn verify(st: &FacilitatorState, body: &FacilitatorBody, for_settle: b
                 .as_ref()
                 .ok_or_else(|| bad(0, "zk_presentation_required", "the merchant requires statements; zkPresentation is missing"))?;
             let registry = st.cis4.ok_or_else(|| bad(0, "chain_unavailable", "no CIS-4 registry configured"))?;
-            let origin = req
-                .merchant_origin(resource_url.as_deref())
+            // The origin of the merchant's registered Agent Card (docs/WIRE.md),
+            // as the Guardian computes it; else the resource's.
+            let card_origin = match ext.merchant_token_id.or_else(|| {
+                ext.merchant_badge
+                    .as_deref()
+                    .and_then(|b| cordon_core::badge::TokenAddress::parse(b).ok())
+                    .map(|a| a.token_id)
+            }) {
+                Some(token) => {
+                    use cordon_core::badge::AgentRegistry as _;
+                    cordon_core::badge::LedgerAgentRegistry { ledger: st.ledger.clone() }
+                        .agent_of(st.cfg.cis8004, token)
+                        .await
+                        .ok()
+                        .flatten()
+                        .and_then(|a| a.agent_uri)
+                        .map(|u| cordon_core::hashing::url_origin(&u))
+                }
+                None => None,
+            };
+            let origin = card_origin
+                .or_else(|| req.merchant_origin(resource_url.as_deref()))
                 .ok_or_else(|| bad(0, "zk_presentation_invalid", "merchant origin unknown"))?;
             let nonce = ext.challenge_nonce.clone().unwrap_or_default();
             let challenge = zk_challenge(&origin, &req.pay_to, &req.amount, &req.asset, &nonce);

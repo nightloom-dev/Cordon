@@ -20,13 +20,19 @@ use std::path::{Path, PathBuf};
 pub struct AgentEntry {
     /// e.g. `merchant-a`.
     pub slug: String,
-    /// Key export of the owner account (signs and owns the agent NFT).
+    /// Key export of the owner account (signs and owns the agent NFT),
+    /// relative to the manifest.
     pub key_path: PathBuf,
     /// Where the Agent Card is served (byte-exact).
     pub agent_uri: String,
     /// Local copy of the card; otherwise the served bytes are hashed.
     #[serde(default)]
     pub card_path: Option<PathBuf>,
+    /// Already registered: update the token's URI and card hash
+    /// (`set_agent_uri`) instead of registering a new one. The second pass,
+    /// once the cards carry their token ids.
+    #[serde(default)]
+    pub token_id: Option<u64>,
     /// Bind an external key through CIS-8 (cross-chain agent).
     #[serde(default)]
     pub cis8: Option<Cis8Key>,
@@ -127,13 +133,55 @@ pub async fn register_agents(manifest: &Path, dry_run: bool) -> Result<()> {
     let mut results = vec![];
     let mut env_lines = vec![];
     for e in &entries {
-        let owner = AccountSigner::from_export_file(&e.key_path)
-            .with_context(|| format!("{}: reading {}", e.slug, e.key_path.display()))?;
+        // Paths in the manifest are relative to it.
+        let key_path = if e.key_path.is_absolute() { e.key_path.clone() } else { base.join(&e.key_path) };
+        let owner = AccountSigner::from_export_file(&key_path)
+            .with_context(|| format!("{}: reading {}", e.slug, key_path.display()))?;
         let bytes = card_bytes(e, &base).await?;
         let hash = hex::encode(sha256(&bytes));
         eprintln!("{}: owner {}, card sha256 {hash}", e.slug, fmt_account(&owner.address));
         let mut external_reference = Value::Null;
         let mut cis8_tx = None;
+        if let Some(t) = e.token_id {
+            let built = mcp
+                .call_tool(
+                    "build_set_agent_uri",
+                    json!({
+                        "network": net,
+                        "token_id": t,
+                        "agent_uri": e.agent_uri,
+                        "metadata_hash_hex": hash,
+                        "sender": fmt_account(&owner.address),
+                    }),
+                )
+                .await
+                .map_err(|e| anyhow!("build_set_agent_uri: {e}"))?;
+            let badge = TokenAddress::new(cfg.cis8004, t).encode();
+            let tx = if dry_run {
+                None
+            } else {
+                let sender = TxSender::new(ledger.clone().expect("ledger"), owner.clone());
+                let out = submit_built(&sender, &built).await?;
+                eprintln!("  card updated: token {t}, badge {badge} (tx {})", out.tx_hash);
+                Some(out.tx_hash)
+            };
+            if let Some(v) = &e.badge_env {
+                env_lines.push(format!("{v}={badge}"));
+            }
+            if let Some(v) = &e.token_env {
+                env_lines.push(format!("{v}={t}"));
+            }
+            results.push(json!({
+                "slug": e.slug,
+                "owner": fmt_account(&owner.address),
+                "tokenId": t,
+                "badge": badge,
+                "registry": fmt_contract(&cfg.cis8004),
+                "metadataHash": hash,
+                "setAgentUriTx": tx,
+            }));
+            continue;
+        }
         if let Some(k) = &e.cis8 {
             let secret = match (&k.secret_hex, &k.secret_env) {
                 (Some(s), _) => s.clone(),

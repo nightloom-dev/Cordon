@@ -67,7 +67,8 @@ apps/merchants        two x402 merchants, three rogue endpoints, byte-exact Agen
 apps/dashboard        the principal's dashboard (Next.js)
 scripts/e2e-demo.ts   the whole demo as one script: purchases, attacks, consent, kill, audit
 docs/                 wire formats, path to production, demo script
-contracts/, backend/  the mandate contract and the Rust Guardian and facilitator
+contracts/            the mandate contract (Rust, Wasm) and the CIS-4 credential registry
+backend/              the Guardian, the facilitator and the `cordon` operator CLI (Rust)
 ```
 
 ## Run it locally
@@ -86,6 +87,22 @@ pnpm check             # lint, types, tests
 (`packages/cordon-sdk/src/mock.ts`). It applies the mandate's rules in the contract's order
 and signs with real Ed25519 keys, but nothing it reports is on a chain: the dashboard says so
 in its header, and no mock answer carries an explorer link.
+
+### The Rust Guardian and facilitator
+
+Rust (stable) and the Node setup above.
+
+```bash
+cargo run -p cordon-cli -- dev   # Guardian :4001 + facilitator :4002 on a simulated chain
+pnpm dev:merchants               # the merchants :4010, against them
+pnpm e2e                         # the same 21 checks, against the Rust services
+```
+
+`cordon dev` runs the real services on an in-memory Concordium: the compiled mandate and
+CIS-4 contracts, real signatures, the account's key threshold, real zero-knowledge
+presentations. It registers the merchants of `apps/merchants/registry.json` in a simulated
+Agent Registry and answers the mock endpoints, so the dashboard and the e2e script work against
+it unchanged. For testnet see [backend/README.md](backend/README.md).
 
 ### Connect an agent
 
@@ -127,8 +144,8 @@ set `DEMO_AGENT_K2_PRIVKEY_HEX` instead of `CORDON_MANDATE_ID`.
 | Part | State |
 | --- | --- |
 | SDK, MCP server, merchants, dashboard, end-to-end script | working against the mock backend; `pnpm check` is green |
-| Mandate contract, Guardian, facilitator (Rust) | built in parallel, not merged into this branch yet |
-| Run on Concordium testnet | pending the Rust services; links go in the table below |
+| Mandate contract, Guardian, facilitator, operator CLI (Rust) | merged; `pnpm e2e` passes 21 of 21 against `cordon dev`; `cargo test` is green |
+| Run on Concordium testnet | scripts ready (`scripts/deploy-contracts.sh`, `scripts/bootstrap-testnet.sh`); links go in the table below |
 
 ## Testnet artifacts
 

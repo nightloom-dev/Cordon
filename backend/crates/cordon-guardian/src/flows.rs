@@ -98,6 +98,9 @@ pub async fn mandate_json(state: &AppState, view: &MandateView, cache: &mut Hash
         v["registered"] = json!(false);
     }
     v["pltDecimals"] = json!(state.cfg.plt_decimals);
+    if let Ok(Some(label)) = state.db.mandate_label(view.node.id) {
+        v["label"] = json!(label);
+    }
     v
 }
 
@@ -315,14 +318,19 @@ pub struct ConsentRequestBody {
     pub token_id: Option<String>,
     #[serde(deserialize_with = "de_u64")]
     pub amount: u64,
-    pub req_hash: String,
+    /// Accepted for TECH_SPEC compatibility; the intent does not depend on
+    /// it (docs/WIRE.md: the retry of a purchase carries a fresh 402).
+    #[serde(default)]
+    pub req_hash: Option<String>,
 }
 
 pub async fn request_consent(state: &AppState, b: ConsentRequestBody) -> ApiResult<Value> {
     let pay_to = account_arg("payTo", &b.pay_to)?;
-    let rh = hash_arg("reqHash", &b.req_hash)?;
+    if let Some(rh) = &b.req_hash {
+        hash_arg("reqHash", rh)?;
+    }
     let token = b.token_id.clone().unwrap_or_else(|| state.cfg.plt_token_id.clone());
-    let intent = intent_hash(b.mandate_id, &pay_to, &token, b.amount, &rh);
+    let intent = intent_hash(b.mandate_id, &pay_to, &token, b.amount);
     let v = park_consent(state, b.mandate_id, pay_to, b.merchant_token_id, &token, b.amount, intent)
         .await
         .map_err(|r| ApiError::rejection(StatusCode::CONFLICT, &r))?;
@@ -550,8 +558,8 @@ fn holder_signer(state: &AppState, holder: [u8; 32], explicit: Option<&str>) -> 
         candidates.push(k.clone());
     }
     if let Some(w) = &state.world {
-        candidates.push(hex::encode(w.k2.signing.to_bytes()));
-        candidates.push(hex::encode(w.subagent_key.to_bytes()));
+        candidates.extend(w.agent_keys().iter().map(|k| hex::encode(k.signing.to_bytes())));
+        candidates.extend(w.subagent_keys().iter().map(|k| hex::encode(k.to_bytes())));
     }
     for c in candidates {
         if let Ok(k) = IndexedKey::from_secret_hex(0, 2, &c) {
@@ -624,15 +632,17 @@ pub async fn zk_verify(state: &AppState, req: VerifyRequest) -> ApiResult<Value>
         Ok(s) => cis4::require_active(s),
         Err(r) => Err(r),
     };
-    let (valid, reason, code) = match (&crypto, &status_check) {
+    let (valid, detail, code) = match (&crypto, &status_check) {
         (Ok(_), Ok(())) => (true, None, None),
         (Err(r), _) | (Ok(_), Err(r)) => (false, Some(r.reason()), Some(r.code.as_str())),
     };
+    // `reason` is the code (a merchant answers its customer with it), `detail` the text.
     Ok(json!({
         "valid": valid,
         "credentialStatus": status_s,
-        "reason": reason,
+        "reason": code,
         "rejectCode": code,
+        "detail": detail,
         "verified": crypto.ok(),
     }))
 }
@@ -650,7 +660,11 @@ pub struct VaSessionRequest {
 }
 
 pub async fn va_create(state: &AppState, req: VaSessionRequest) -> ApiResult<Value> {
-    let principal = account_arg("principalAccount", &req.principal_account)?;
+    // On the simulated chain an empty principal is the world's.
+    let principal = match (&state.world, req.principal_account.trim()) {
+        (Some(w), "") => w.principal.address,
+        _ => account_arg("principalAccount", &req.principal_account)?,
+    };
     let statements = if req.statements.is_empty() {
         vec!["age18".to_string(), "eu".to_string(), "notSanctioned".to_string()]
     } else {
@@ -695,7 +709,7 @@ pub async fn va_create(state: &AppState, req: VaSessionRequest) -> ApiResult<Val
         "statements": row.statements,
         "mode": row.mode,
         "presentationUrl": format!("{base}/api/va/session/{id}/presentation"),
-        "demoAttestUrl": state.settings.allow_demo_attest.then(|| format!("{base}/api/va/session/{id}/demo-attest")),
+        "demoAttestUrl": (state.settings.allow_demo_attest || state.world.is_some()).then(|| format!("{base}/api/va/session/{id}/demo-attest")),
     }))
 }
 
@@ -707,7 +721,11 @@ pub fn va_status_json(s: &VaSessionRow) -> Value {
         "statements": s.statements,
         "vraTxHash": s.vra_tx_hash,
         "vaaTxHash": s.vaa_tx_hash,
-        "verifiedAttributes": s.attributes,
+        // By statement (`age18`, `eu`, `notSanctioned`), as the SDK reads them.
+        "verifiedAttributes": (s.status == "verified")
+            .then(|| s.statements.iter().map(|st| (st.clone(), Value::Bool(true))).collect::<serde_json::Map<_, _>>()),
+        // As the CIS-4 credential carries them.
+        "credentialAttributes": s.attributes,
         "mode": s.mode,
         "failureReason": s.failure_reason,
         "createdAt": s.created_at,
@@ -759,7 +777,7 @@ pub async fn va_presentation(state: &AppState, id: &str, b: PresentationBody) ->
 }
 
 pub async fn va_demo_attest(state: &AppState, id: &str) -> ApiResult<Value> {
-    if !state.settings.allow_demo_attest {
+    if !state.settings.allow_demo_attest && state.world.is_none() {
         return Err(ApiError::forbidden(
             "demo attestation is disabled (set GUARDIAN_ALLOW_DEMO_ATTEST=1 to enable it)",
         ));

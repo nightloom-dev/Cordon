@@ -128,7 +128,7 @@ async fn full_demo_flow() {
     // --- Merchant B: regulated purchase needs the ZK presentation ---------
     let r = purchase(&env, "/merchant-b/wine", 1, json!({ "skipZk": true })).await;
     assert_eq!(r["ok"], false);
-    assert_eq!(reject_code(&r), "ZK_PRESENTATION_REQUIRED", "{r:#}");
+    assert_eq!(reject_code(&r), "MISSING_ZK_PRESENTATION", "{r:#}");
     let p = purchase(&env, "/merchant-b/wine", 1, json!({})).await;
     assert_eq!(p["ok"], true, "{p:#}");
     assert_eq!(lock_balance(&env).await, 36 * EUDEMO);
@@ -157,7 +157,7 @@ async fn full_demo_flow() {
     assert_eq!(st, StatusCode::OK, "{a:#}");
     assert_eq!(a["blocked"], true);
     assert_eq!(a["layer"], "L1_NODE");
-    assert_eq!(a["errorCode"], "INVALID_SIGNATURE_THRESHOLD", "{a:#}");
+    assert_eq!(a["errorCode"], "THRESHOLD_NOT_MET", "{a:#}");
     assert_eq!(a["lockAccountBalanceAfter"], (18 * EUDEMO).to_string());
     let (st, a) = call(
         &env.app,
@@ -309,12 +309,14 @@ async fn zk_prove_verify_and_badge_endpoints() {
     .await;
     assert_eq!(st, StatusCode::OK, "{c:#}");
     let intent = c["intentHash"].as_str().unwrap().to_string();
-    // Not approved on chain yet.
-    let (st, _) = call(&env.app, "POST", &format!("/api/consents/{intent}/approve"), Some(json!({}))).await;
-    assert_eq!(st, StatusCode::CONFLICT);
-    let (st, ok) = call(&env.app, "POST", &format!("/api/dev/consents/{intent}/approve"), None).await;
+    // In the simulated world the public approve route is the principal's
+    // wallet: it calls `approve_consent` on chain (the SDK mock's contract).
+    let (st, ok) = call(&env.app, "POST", &format!("/api/consents/{intent}/approve"), Some(json!({}))).await;
     assert_eq!(st, StatusCode::OK, "{ok:#}");
-    assert_eq!(ok["approved"], true);
+    assert_eq!(ok["approved"], true, "{ok:#}");
+    // Approving twice is the plain (already approved) path.
+    let (st, again) = call(&env.app, "POST", &format!("/api/consents/{intent}/approve"), Some(json!({}))).await;
+    assert!(st == StatusCode::OK || st == StatusCode::CONFLICT, "{st} {again:#}");
 
     // Public metadata.
     let (st, s) = call(&env.app, "GET", "/schemas/cordon-delegation-v1.json", None).await;

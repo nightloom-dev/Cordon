@@ -56,8 +56,9 @@ impl ApiError {
     pub fn rejection(status: StatusCode, r: &Rejection) -> Self {
         Self {
             status,
+            // `error` is the code: what the SDK and the merchants read.
             body: json!({
-                "error": r.reason(),
+                "error": r.code.as_str(),
                 "code": r.code.as_str(),
                 "rejectCode": r.code.as_str(),
                 "category": r.code.category().as_str(),

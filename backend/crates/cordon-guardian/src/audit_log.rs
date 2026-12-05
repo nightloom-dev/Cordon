@@ -156,8 +156,8 @@ pub async fn proof(state: &AppState, seq: u64) -> ApiResult<Value> {
         "verifiedOnChain": verified_on_chain && verified_locally,
         "hashing": {
             "entryHash": "SHA-256(canonical_json(entry fields))",
-            "leaf": "SHA-256(0x00 || entryHash)",
-            "node": "SHA-256(0x01 || left || right); an odd node is carried up",
+            "leaf": "entryHash",
+            "node": "SHA-256(left || right); an odd node is carried up",
         },
     }))
 }

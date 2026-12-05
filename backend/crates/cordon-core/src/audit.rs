@@ -91,9 +91,11 @@ impl AuditEntry {
             mandate_id: e.mandate_id,
             lock_account: e.lock_account,
             merchant_token_id: e.merchant_token_id,
-            pay_to: e.pay_to,
-            asset: e.asset,
-            amount: e.amount.map(|a| a.to_string()),
+            // Always strings, as the SDK's `AuditEntry` has them: a decision
+            // about a transaction with no transfer pays nobody nothing.
+            pay_to: Some(e.pay_to.unwrap_or_default()),
+            asset: Some(e.asset.unwrap_or_default()),
+            amount: Some(e.amount.unwrap_or(0).to_string()),
             decision,
             reason: e.reason,
             tx_digest: e.tx_digest,

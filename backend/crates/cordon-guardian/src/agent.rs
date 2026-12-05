@@ -108,7 +108,7 @@ pub fn draft_payment(
         Some((sponsor, 1)),
     )?;
     tx.sign_sender(&[k2]);
-    let ih = intent_hash(mandate_id, &pay_to, &requirement.asset, amount, &rh);
+    let ih = intent_hash(mandate_id, &pay_to, &requirement.asset, amount);
     Ok(PaymentDraft {
         mandate_id,
         tx,

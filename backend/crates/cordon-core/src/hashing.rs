@@ -103,23 +103,13 @@ pub fn decision_id(lock_account: &str, nonce: u64, mandate_id: u64, req_hash: &H
     )
 }
 
-/// Intent hash used by `request_consent` / `check_draw` for the human-consent
-/// gate. Independent of the nonce so that an approved consent survives a
-/// re-signed retry of the same purchase.
-pub fn intent_hash(
-    mandate_id: u64,
-    pay_to: &AccountAddress,
-    token_id: &str,
-    amount: u64,
-    req_hash: &Hash32,
-) -> Hash32 {
-    sha256_parts(&[
-        &mandate_id.to_le_bytes(),
-        &pay_to.0,
-        token_id.as_bytes(),
-        &amount.to_le_bytes(),
-        req_hash,
-    ])
+/// Intent hash of the human-consent gate (`request_consent` /
+/// `check_draw`), as `docs/WIRE.md` defines it:
+/// `SHA-256("cordon:intent:v1|" + mandateId + "|" + payTo + "|" + tokenId + "|" + amount)`.
+/// It names the order, not one 402 of it: every 402 carries a fresh nonce,
+/// so a consent bound to `reqHash` could never be used by the retry.
+pub fn intent_hash(mandate_id: u64, pay_to: &AccountAddress, token_id: &str, amount: u64) -> Hash32 {
+    sha256(format!("cordon:intent:v1|{mandate_id}|{pay_to}|{token_id}|{amount}").as_bytes())
 }
 
 /// Challenge that a CIS-4 ZK presentation must be bound to (anti-replay).
@@ -210,13 +200,7 @@ mod tests {
     #[test]
     fn intent_hash_layout() {
         let pay_to = AccountAddress([7u8; 32]);
-        let rh = [9u8; 32];
-        let mut buf = vec![];
-        buf.extend_from_slice(&5u64.to_le_bytes());
-        buf.extend_from_slice(&[7u8; 32]);
-        buf.extend_from_slice(b"EUDemo");
-        buf.extend_from_slice(&18_000_000u64.to_le_bytes());
-        buf.extend_from_slice(&[9u8; 32]);
-        assert_eq!(intent_hash(5, &pay_to, "EUDemo", 18_000_000, &rh), sha256(&buf));
+        let text = format!("cordon:intent:v1|5|{pay_to}|EUDemo|18000000");
+        assert_eq!(intent_hash(5, &pay_to, "EUDemo", 18_000_000), sha256(text.as_bytes()));
     }
 }
