@@ -1,0 +1,8 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+
+# Install scripts are off by default. esbuild's fetches nothing: it only checks its binary.
+allowBuilds:
+  esbuild: true
+  protobufjs: false

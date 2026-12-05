@@ -1,0 +1,28 @@
+{
+  "name": "cordon",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "pnpm run lint && pnpm -r --if-present run typecheck && tsc -p scripts/tsconfig.json && pnpm -r --if-present run test",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "dev:merchants": "pnpm --filter @cordon/merchants dev",
+    "dev:dashboard": "pnpm --filter @cordon/dashboard dev",
+    "e2e": "tsx scripts/e2e-demo.ts",
+    "dev:mock": "tsx scripts/dev-mock.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.0.0",
+    "@cordon/merchants": "workspace:*",
+    "@cordon/sdk": "workspace:*",
+    "@hono/node-server": "^2.1.11",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  }
+}
