@@ -16,6 +16,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useState } from "react";
 import { type CordonState, euros, guardian, principalFor, toUnits } from "@/lib/cordon";
 import { CATEGORIES, day, scopeLabels, validThru } from "@/lib/format";
+import { principalAccount } from "@/lib/wallet";
 import { Button, Card, cx, Field, Input, Logo, Problem, Switch } from "./ui";
 
 const ICONS = { [SCOPE.data]: Database, [SCOPE.regulatedGoods]: Wine, [SCOPE.compute]: Cpu };
@@ -26,6 +27,8 @@ interface Session {
   readonly sessionId: string;
   readonly qrPayload: string;
   readonly verified: Readonly<Record<string, boolean>> | null;
+  // The VAA transaction that anchors the check: the mandate points at it.
+  readonly vaaTxHash: string | null;
 }
 
 interface Limits {
@@ -250,7 +253,11 @@ export function Allowance({ cordon, onIssued }: { cordon: CordonState; onIssued:
     const timer = setInterval(async () => {
       const status = await guardian.vaSession(session.sessionId).catch(() => null);
       if (status?.status === "verified") {
-        setSession({ ...session, verified: status.verifiedAttributes ?? {} });
+        setSession({
+          ...session,
+          verified: status.verifiedAttributes ?? {},
+          vaaTxHash: status.vaaTxHash ?? null,
+        });
       }
     }, 1000);
     return () => clearInterval(timer);
@@ -259,8 +266,15 @@ export function Allowance({ cordon, onIssued }: { cordon: CordonState; onIssued:
   const verify = async () => {
     setError(null);
     try {
-      const started = await guardian.createVaSession("", ["age18", "eu", "notSanctioned"]);
-      setSession({ sessionId: started.sessionId, qrPayload: started.qrPayload, verified: null });
+      // On the simulated chain an empty principal is the demo's; live, it is the wallet's.
+      const principal = cordon.health?.mock === true ? "" : await principalAccount();
+      const started = await guardian.createVaSession(principal, ["age18", "eu", "notSanctioned"]);
+      setSession({
+        sessionId: started.sessionId,
+        qrPayload: started.qrPayload,
+        verified: null,
+        vaaTxHash: null,
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -281,6 +295,7 @@ export function Allowance({ cordon, onIssued }: { cordon: CordonState; onIssued:
         maxDepth: 2,
         requireVerifiedMerchant: verifiedOnly,
         label: "Orchestrator",
+        ...(session?.vaaTxHash ? { vaaTxHash: session.vaaTxHash } : {}),
       });
       await cordon.refresh();
       onIssued();
