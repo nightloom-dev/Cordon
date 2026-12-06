@@ -120,7 +120,10 @@ it unchanged. For testnet see [backend/README.md](backend/README.md).
 
 Tools: `cordon_get_mandate`, `cordon_verify_merchant`, `cordon_pay_x402`,
 `cordon_sub_delegate`, `cordon_request_consent`, `cordon_get_audit_proof`. On the live network
-set `DEMO_AGENT_K2_PRIVKEY_HEX` instead of `CORDON_MANDATE_ID`.
+set `DEMO_AGENT_K2_PRIVKEY_HEX` instead of `CORDON_MANDATE_ID`, and `CORDON_AGENT_KEYS` to the
+key exports of the agents that sub-delegate and receive (`secrets/orchestrator.export,
+secrets/subagent-sol.export`): `cordon_sub_delegate` sends `sub_delegate` from the parent's
+agent account, and a refusal stays on chain with the contract's code.
 
 ### What the demo shows
 

@@ -2,10 +2,13 @@
 /**
  * `cordon-mcp` over stdio. The environment names the Guardian (`GUARDIAN_URL`) and holds the
  * agent's key (`DEMO_AGENT_K2_PRIVKEY_HEX`); on the mock backend the key may be left out, and
- * `CORDON_MANDATE_ID` names the mandate whose demo key to use.
+ * `CORDON_MANDATE_ID` names the mandate whose demo key to use. On the live network
+ * `CORDON_AGENT_KEYS` lists the agents' account key exports (comma-separated paths): an agent
+ * that sub-delegates signs `sub_delegate` with its own account.
  */
+import { readFileSync } from "node:fs";
 import { GuardianClient } from "@cordon/sdk";
-import { nonceFor } from "@cordon/sdk/node";
+import { mandateCaller, nonceFor, readKeyExport } from "@cordon/sdk/node";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createServer } from "./server.ts";
 
@@ -31,5 +34,17 @@ const server = createServer({
     "",
   ),
   decimals: Number(env["CCD_PLT_DECIMALS"] ?? 6),
+  agentKeys: new Map(
+    (env["CORDON_AGENT_KEYS"] ?? "")
+      .split(",")
+      .map((path) => path.trim())
+      .filter((path) => path !== "")
+      .map((path) => {
+        const json = readFileSync(path, "utf8");
+        return [readKeyExport(json).address, json] as const;
+      }),
+  ),
+  callMandate: mandateCaller(env["CCD_GRPC_ENDPOINT"]),
+  readKeyExport,
 });
 await server.connect(new StdioServerTransport());
