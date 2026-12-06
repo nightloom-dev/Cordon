@@ -179,6 +179,15 @@ say `"mock": true` as well: there the Guardian plays the principal's wallet (it 
 mandate, approves a consent and revokes) on a chain that is not Concordium. Each further root
 mandate gets a Lock Account of its own, since a CIS-4 credential is bound to its holder key.
 
+On testnet the dashboard signs the principal's calls with the Concordium Browser Wallet
+(`apps/dashboard/lib/wallet.ts`): `create_mandate`, `sub_delegate`, `approve_consent` and
+`revoke_branch`, each parameter in the JSON form of the contract's schema
+(`packages/cordon-sdk/src/mandate.ts`; `test/fixtures/mandate-vector.json` holds the bytes the
+Rust side checks). It then hands the transaction hash to `POST /api/mandates/register-local`,
+`POST /api/consents/:intent/approve` or `POST /api/mandates/:id/revoke`; the Guardian waits for
+finality itself. The mandate's `vaa_anchor_hash` is the principal's Verify & Access
+transaction, and `consent_anchor_hash` the SHA-256 of the canonical JSON of the consent.
+
 The audit log's Merkle tree is the one `packages/cordon-sdk/src/merkle.ts` checks: a leaf is
 the entry's `entryHash`, a node `SHA-256(left || right)`, an odd node is carried up.
 `GET /api/audit/:seq/proof` also returns the entry's preimage, so a verifier can recompute

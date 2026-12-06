@@ -14,6 +14,7 @@ import {
   type SubDelegateParams,
 } from "@cordon/sdk/browser";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { walletPrincipal } from "./wallet";
 
 export const guardian = new GuardianClient({
   baseUrl: process.env["NEXT_PUBLIC_GUARDIAN_URL"] ?? "http://localhost:4001",
@@ -128,13 +129,13 @@ export interface Principal {
   revoke(mandateId: number): Promise<void>;
 }
 
-const NEEDS_WALLET =
-  "On the live network this is signed by the principal's wallet, which this build does not connect yet.";
-
 export function principalFor(health: GuardianHealth | null): Principal {
-  if (health?.mock !== true) {
-    const refuse = () => Promise.reject(new Error(NEEDS_WALLET));
+  if (health === null) {
+    const refuse = () => Promise.reject(new Error("The Guardian is not reachable."));
     return { createMandate: refuse, subDelegate: refuse, approveConsent: refuse, revoke: refuse };
+  }
+  if (health.mock !== true) {
+    return walletPrincipal(guardian, health);
   }
   return {
     createMandate: async (params) => (await guardian.mockCreateMandate(params)).mandate.id,

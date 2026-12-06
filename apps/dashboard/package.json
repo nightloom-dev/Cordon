@@ -9,6 +9,8 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@concordium/browser-wallet-api-helpers": "^3.3.0",
+    "@concordium/web-sdk": "12.1.0",
     "@cordon/sdk": "workspace:*",
     "geist": "^1.9.2",
     "lucide-react": "^1.87.0",
