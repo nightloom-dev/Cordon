@@ -1,14 +1,32 @@
 "use client";
 
-import { type AuditEntry, type LockConfigV0, verifyAuditProof } from "@cordon/sdk/browser";
-import { Anchor, Braces, Check, Hand, ScrollText, ShieldCheck, ShieldX } from "lucide-react";
+import {
+  type AuditEntry,
+  CordonApiError,
+  type LockConfigV0,
+  verifyAuditProof,
+} from "@cordon/sdk/browser";
 import { useEffect, useState } from "react";
-import { type CordonState, euros, explorerTx, guardian } from "@/lib/cordon";
-import { clock, plural } from "@/lib/format";
-import { reasonFor } from "@/lib/reasons";
-import { Button, Card, CopyButton, cx, Empty, Hash, Segmented } from "./ui";
+import { type CordonState, explorerTx, flatten, guardian } from "@/lib/cordon";
+import { isPending, read } from "@/lib/decisions";
+import { plural } from "@/lib/format";
+import { Record } from "./Record";
+import { Button, CopyButton, cx, Empty, Hash, Head, Problem, Segmented } from "./ui";
 
-type Verdict = { readonly ok: boolean; readonly text: string };
+/** What checking an entry's proof came to. */
+interface Verdict {
+  /** It holds, it fails, or there is none to check yet. */
+  readonly state: "holds" | "fails" | "none";
+  readonly label: string;
+  readonly text: string;
+}
+
+/** What was said after anchoring, and whether it is a fault. */
+interface Note {
+  readonly fault: boolean;
+  readonly text: string;
+}
+
 type Filter = "all" | "ALLOW" | "DENY";
 
 const STEPS = [
@@ -17,12 +35,24 @@ const STEPS = [
   "What comes out has to be the root the batch was anchored under.",
 ];
 
+const VERDICTS = {
+  holds: "border-ivory text-ivory",
+  // The one alarm of this screen: an entry that does not lead to its root.
+  fails: "border-ivory bg-ivory text-ground",
+  none: "border-steel border-dashed text-steel",
+};
+
+/** An answer that says "not yet" rather than "something broke". */
+const notYet = (error: unknown) => error instanceof CordonApiError && error.status === 409;
+
+const said = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
 /** JSON with its keys picked out, line by line: enough for a config a person reads. */
 function Json({ value }: { value: unknown }) {
   const lines = JSON.stringify(value, null, 2).split("\n");
   let offset = 0;
   return (
-    <pre className="max-h-96 overflow-auto rounded-2xl border border-white/[0.07] bg-ink-950/80 p-4 font-mono text-[11.5px] text-ink-300 leading-relaxed">
+    <pre className="max-h-80 overflow-auto rounded-xs border border-line bg-panel p-4 font-mono text-[11.5px] text-dim leading-relaxed">
       {lines.map((line) => {
         const key = /^(\s*)("[^"]+")(: ?)(.*)$/.exec(line);
         // A line's place in the text is its key: lines repeat, places do not.
@@ -35,9 +65,9 @@ function Json({ value }: { value: unknown }) {
             ) : (
               <>
                 {key[1]}
-                <span className="text-red-300">{key[2]}</span>
+                <span className="text-steel">{key[2]}</span>
                 {key[3]}
-                <span className="text-ink-100">{key[4]}</span>
+                <span className="text-ivory">{key[4]}</span>
               </>
             )}
           </span>
@@ -47,91 +77,14 @@ function Json({ value }: { value: unknown }) {
   );
 }
 
-function Row({
-  entry,
-  verdict,
-  checking,
-  verify,
-}: {
-  entry: AuditEntry;
-  verdict: Verdict | undefined;
-  checking: boolean;
-  verify: () => void;
-}) {
-  const allowed = entry.decision === "ALLOW";
-  // Held for the principal's word: refused for now, and not an attack.
-  const held = entry.reason === "HumanConsentRequired";
-  return (
-    <li className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-2 py-3.5 sm:gap-x-4">
-      <span
-        className={cx(
-          "grid size-10 place-items-center rounded-xl",
-          allowed
-            ? "bg-emerald-400/10 text-emerald-300"
-            : held
-              ? "bg-amber-400/10 text-amber-300"
-              : "bg-red-500/15 text-red-400",
-        )}
-      >
-        {allowed ? (
-          <Check aria-hidden="true" className="size-[18px]" />
-        ) : held ? (
-          <Hand aria-hidden="true" className="size-[18px]" />
-        ) : (
-          <ShieldX aria-hidden="true" className="size-[18px]" />
-        )}
-      </span>
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-baseline gap-x-2.5">
-          <span className="font-semibold text-ink-50 tabular-nums">{euros(entry.amount)}</span>
-          <span className="text-ink-200 text-sm" title={entry.reason}>
-            {allowed ? "Paid" : reasonFor(entry.reason)}
-          </span>
-        </div>
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-ink-400">
-          <span className="font-mono">#{entry.seq}</span>
-          {allowed ? null : (
-            <code className={cx("font-mono", held ? "text-amber-300/80" : "text-red-300/80")}>
-              {entry.reason}
-            </code>
-          )}
-          <span>
-            to <Hash value={entry.payTo} />
-          </span>
-          <span className="tabular-nums">{clock(entry.createdAt)}</span>
-        </div>
-      </div>
-      <Button tone="quiet" size="sm" busy={checking} onClick={verify}>
-        Verify proof
-      </Button>
-      {verdict === undefined ? null : (
-        <p
-          role="status"
-          className={cx(
-            "col-span-full flex animate-rise items-center gap-2 rounded-xl border px-3 py-2 text-xs sm:col-start-2",
-            verdict.ok
-              ? "border-emerald-400/25 bg-emerald-400/[0.07] text-emerald-200"
-              : "border-red-500/40 bg-red-500/10 text-red-200",
-          )}
-        >
-          {verdict.ok ? (
-            <ShieldCheck aria-hidden="true" className="size-4 shrink-0" />
-          ) : (
-            <ShieldX aria-hidden="true" className="size-4 shrink-0" />
-          )}
-          <span className="min-w-0 break-words">{verdict.text}</span>
-        </p>
-      )}
-    </li>
-  );
-}
+const ASIDE = "caps text-[24px] text-ivory leading-[1.05] tracking-[0.02em]";
 
 export function Audit({ cordon }: { cordon: CordonState }) {
   const live = cordon.health?.mock !== true;
   const [verdicts, setVerdicts] = useState<ReadonlyMap<number, Verdict>>(new Map());
   const [checking, setChecking] = useState<number | null>(null);
   const [anchoring, setAnchoring] = useState(false);
-  const [note, setNote] = useState<Verdict | null>(null);
+  const [note, setNote] = useState<Note | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [lock, setLock] = useState<{ config: LockConfigV0; cborHex: string } | null>(null);
   const root = cordon.roots.at(-1);
@@ -155,12 +108,19 @@ export function Audit({ cordon }: { cordon: CordonState }) {
       const included = (await verifyAuditProof(proof)) && proof.entry.entryHash === entry.entryHash;
       verdict = included
         ? {
-            ok: true,
+            state: "holds",
+            label: "Proof holds",
             text: `In the batch under root ${proof.merkleRoot.slice(0, 12)}…${proof.verifiedOnChain ? ", found on chain" : ""}`,
           }
-        : { ok: false, text: "The proof does not lead to the root" };
+        : { state: "fails", label: "Proof fails", text: "The proof does not lead to the root" };
     } catch (e) {
-      verdict = { ok: false, text: e instanceof Error ? e.message : String(e) };
+      verdict = notYet(e)
+        ? {
+            state: "none",
+            label: "Not anchored yet",
+            text: "This entry is in no batch yet. Anchor the batch, then check again.",
+          }
+        : { state: "none", label: "Not checked", text: said(e) };
     }
     setVerdicts((current) => new Map(current).set(entry.seq, verdict));
     setChecking(null);
@@ -171,130 +131,186 @@ export function Audit({ cordon }: { cordon: CordonState }) {
     try {
       const anchored = await guardian.anchorAudit();
       setNote({
-        ok: true,
+        fault: false,
         text: `Anchored ${plural(anchored.entryCount, "entry", "entries")} under root ${anchored.merkleRoot.slice(0, 12)}…`,
       });
+      // What was said of an entry while it was in no batch is no longer so.
+      setVerdicts(
+        (current) => new Map([...current].filter(([, verdict]) => verdict.state !== "none")),
+      );
       await cordon.refresh();
     } catch (e) {
-      setNote({ ok: false, text: e instanceof Error ? e.message : String(e) });
+      setNote(
+        notYet(e)
+          ? { fault: false, text: "Nothing new to anchor: every entry is under a root already." }
+          : { fault: true, text: said(e) },
+      );
     }
     setAnchoring(false);
   };
 
+  const agents = cordon.roots.flatMap(flatten);
+  const names = new Map(agents.map((agent) => [agent.id, agent.label ?? `Agent ${agent.id}`]));
+  const pending = agents
+    .flatMap((agent) => cordon.details.get(agent.id)?.pendingConsents ?? [])
+    .filter((consent) => !consent.approved);
   const count = (decision: AuditEntry["decision"]) =>
     cordon.entries.filter((entry) => entry.decision === decision).length;
-  const shown = cordon.entries.filter((entry) => filter === "all" || entry.decision === filter);
+  const shown = cordon.entries
+    .filter((entry) => filter === "all" || entry.decision === filter)
+    .sort((a, z) => z.seq - a.seq);
   const anchored = cordon.latestAnchor;
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <Card
-        eyebrow="Audit log"
-        title="Every decision, allowed or refused"
-        action={
-          <Segmented
-            label="Which decisions to show"
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: "all", label: "All", count: cordon.entries.length },
-              { value: "ALLOW", label: "Allowed", count: count("ALLOW") },
-              { value: "DENY", label: "Refused", count: count("DENY") },
-            ]}
-          />
-        }
-      >
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-white/[0.07] bg-ink-950/50 p-3.5 sm:p-4">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/[0.05] text-ink-300">
-            <Anchor aria-hidden="true" className="size-[18px]" />
-          </span>
-          <div className="min-w-48 flex-1 text-sm">
-            {anchored === null ? (
-              <p className="text-ink-400">Nothing anchored yet.</p>
-            ) : (
-              <p className="text-ink-200">
-                Last anchor: {plural(anchored.entryCount, "entry", "entries")},{" "}
-                <Hash
-                  value={anchored.registerDataTxHash}
-                  href={live ? explorerTx(anchored.registerDataTxHash) : undefined}
-                />
-              </p>
-            )}
-            {note === null ? null : (
-              <p
-                role="status"
-                className={cx("mt-0.5 text-xs", note.ok ? "text-emerald-300" : "text-red-300")}
-              >
-                {note.text}
-              </p>
-            )}
+    <section className="mt-14">
+      <Head title="Every decision, allowed or refused">
+        <Segmented
+          label="Which decisions to show"
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: "all", label: "All", count: cordon.entries.length },
+            { value: "ALLOW", label: "Allowed", count: count("ALLOW") },
+            { value: "DENY", label: "Refused", count: count("DENY") },
+          ]}
+        />
+      </Head>
+
+      <div className="mt-7 grid gap-x-14 gap-y-14 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-8 gap-y-3 border-rule border-t py-4">
+            <div className="min-w-48 flex-1">
+              <div className="caps text-[12px] text-steel tracking-[0.12em]">Last anchor</div>
+              {anchored === null ? (
+                <p className="mt-0.5 text-[15px] text-steel">Nothing anchored yet.</p>
+              ) : (
+                <p className="mt-0.5 text-[15px] text-ivory">
+                  {plural(anchored.entryCount, "entry", "entries")}, in transaction{" "}
+                  <Hash
+                    value={anchored.registerDataTxHash}
+                    href={live ? explorerTx(anchored.registerDataTxHash) : undefined}
+                  />
+                </p>
+              )}
+              {note === null ? null : note.fault ? (
+                <div className="mt-1.5">
+                  <Problem>{note.text}</Problem>
+                </div>
+              ) : (
+                <p role="status" className="mt-0.5 text-[13px] text-steel">
+                  {note.text}
+                </p>
+              )}
+            </div>
+            <Button tone="line" busy={anchoring} onClick={anchor}>
+              Anchor batch now
+            </Button>
           </div>
-          <Button tone="quiet" busy={anchoring} onClick={anchor}>
-            Anchor batch now
-          </Button>
-        </div>
 
-        {cordon.entries.length === 0 ? (
-          <Empty icon={<ScrollText aria-hidden="true" />} title="No decisions yet">
-            Every payment your agent asks for is written here, whether it goes through or not.
-          </Empty>
-        ) : shown.length === 0 ? (
-          <p className="py-10 text-center text-ink-400 text-sm">None of this kind.</p>
-        ) : (
-          <ul className="mt-2 divide-y divide-white/[0.06]">
-            {shown.map((entry) => (
-              <Row
-                key={entry.seq}
-                entry={entry}
-                verdict={verdicts.get(entry.seq)}
-                checking={checking === entry.seq}
-                verify={() => verify(entry)}
-              />
-            ))}
-          </ul>
-        )}
-      </Card>
-
-      <div className="space-y-6 lg:sticky lg:top-24">
-        <Card eyebrow="Protocol 11" title="Ready for protocol-level locks">
-          <p className="mb-4 text-ink-300 text-sm leading-relaxed">
-            The same allowance, as the lock Concordium's Protocol 11 will hold natively. The account
-            keys that guard it today are replaced by the protocol itself.
-          </p>
-          {lock === null ? (
-            <p className="rounded-2xl border border-white/15 border-dashed p-5 text-center text-ink-400 text-sm">
-              Issue an allowance to see its lock.
+          {cordon.entries.length === 0 ? (
+            <Empty title="No decisions yet">
+              Every payment your agent asks for is written here, whether it goes through or not.
+            </Empty>
+          ) : shown.length === 0 ? (
+            <p className="border-line border-y py-10 text-center text-[15px] text-steel">
+              None of this kind.
             </p>
           ) : (
-            <>
-              <Json value={lock.config} />
-              <div className="mt-2.5 flex items-center justify-between gap-2 text-ink-400 text-xs">
-                <span className="flex items-center gap-1.5">
-                  <Braces aria-hidden="true" className="size-3.5" />
-                  {lock.cborHex.length / 2} bytes encoded
-                </span>
-                <CopyButton value={lock.cborHex} label="Copy the encoded lock" />
-              </div>
-            </>
+            <ul className="@container border-line border-b">
+              {shown.map((entry) => {
+                const verdict = verdicts.get(entry.seq);
+                return (
+                  <Record
+                    key={entry.seq}
+                    entry={entry}
+                    reading={read(entry, isPending(entry, pending))}
+                    agent={names.get(entry.mandateId)}
+                    action={
+                      <Button
+                        tone="line"
+                        size="sm"
+                        busy={checking === entry.seq}
+                        onClick={() => verify(entry)}
+                      >
+                        Verify proof
+                      </Button>
+                    }
+                  >
+                    {verdict === undefined ? null : (
+                      <p
+                        role="status"
+                        className="flex animate-rise flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]"
+                      >
+                        <span
+                          className={cx(
+                            "caps rounded-xs border px-2 py-0.5 text-[12px] tracking-[0.1em]",
+                            VERDICTS[verdict.state],
+                          )}
+                        >
+                          {verdict.label}
+                        </span>
+                        <span
+                          className={cx(
+                            "min-w-0 break-words",
+                            verdict.state === "fails" ? "text-ivory" : "text-steel",
+                          )}
+                        >
+                          {verdict.text}
+                        </span>
+                      </p>
+                    )}
+                  </Record>
+                );
+              })}
+            </ul>
           )}
-        </Card>
+        </div>
 
-        <Card title="How a proof is checked">
-          <ol className="space-y-3.5">
-            {STEPS.map((step, at) => (
-              <li key={step} className="flex gap-3 text-ink-300 text-sm leading-snug">
-                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-red-500/15 font-mono font-semibold text-[11px] text-red-300">
-                  {at + 1}
-                </span>
-                {step}
-              </li>
-            ))}
-          </ol>
-          <p className="mt-4 border-white/[0.06] border-t pt-4 text-ink-400 text-xs leading-relaxed">
-            The arithmetic runs in this browser, from the entry and the proof alone.
-          </p>
-        </Card>
+        {/* The column is as tall as the log, so what explains a proof can follow the reader down. */}
+        <aside className="flex min-w-0 flex-col gap-y-11">
+          <section className="border-rule border-t pt-4">
+            <div className="caps text-[12px] text-steel tracking-[0.12em]">Protocol 11</div>
+            <h2 className={cx(ASIDE, "mt-1.5")}>Ready for protocol-level locks</h2>
+            <p className="mt-3 mb-4 text-[14px] text-steel leading-relaxed">
+              The same allowance, as the lock Concordium's Protocol 11 will hold natively. The
+              account keys that guard it today are replaced by the protocol itself.
+            </p>
+            {lock === null ? (
+              <p className="rounded-xs border border-rule border-dashed p-5 text-center text-[14px] text-steel">
+                Issue an allowance to see its lock.
+              </p>
+            ) : (
+              <>
+                <Json value={lock.config} />
+                <div className="flex flex-wrap items-center justify-between gap-x-4 text-[13px] text-steel">
+                  <span className="tabular-nums">{lock.cborHex.length / 2} bytes encoded</span>
+                  <CopyButton value={lock.cborHex} label="Copy the encoded lock" />
+                </div>
+              </>
+            )}
+          </section>
+
+          <section className="border-rule border-t pt-4 lg:sticky lg:top-24">
+            <h2 className={ASIDE}>How a proof is checked</h2>
+            <ol className="mt-4 space-y-3.5">
+              {STEPS.map((step, at) => (
+                <li key={step} className="flex gap-3.5 text-[14px] text-steel leading-snug">
+                  <span
+                    aria-hidden="true"
+                    className="w-3.5 shrink-0 font-cond font-semibold text-[24px] text-ivory tabular-nums leading-[0.85]"
+                  >
+                    {at + 1}
+                  </span>
+                  {step}
+                </li>
+              ))}
+            </ol>
+            <p className="mt-4 border-line border-t pt-3 text-[13px] text-dim leading-relaxed">
+              The arithmetic runs in this browser, from the entry and the proof alone.
+            </p>
+          </section>
+        </aside>
       </div>
-    </div>
+    </section>
   );
 }

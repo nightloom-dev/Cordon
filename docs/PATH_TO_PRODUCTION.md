@@ -35,11 +35,11 @@ the operator: `k0 + k1` withdraw the whole balance if the Guardian is down or co
 
 ### What does the user see?
 
-A card-style allowance, in euros: a budget, a limit per purchase and per day, the amount above
-which the agent has to ask, the kinds of things it may buy, a list of what it bought and what
-was refused, a notification to approve a large purchase, and one red button that stops an
-agent and every agent below it. No network currency, no fees, no seed phrase: fees are
-sponsored and the account holds only the stablecoin. The audit log exports as evidence for
+An allowance in euros, set out as a rating plate: a budget, a limit per purchase and per day,
+the amount above which the agent has to ask, the kinds of things it may buy, a list of what it
+bought and what was refused, a notification to approve a large purchase, and one guarded button
+that stops an agent and every agent below it. No network currency, no fees, no seed phrase: fees
+are sponsored and the account holds only the stablecoin. The audit log exports as evidence for
 record-keeping duties under the EU AI Act (Article 12).
 
 ## From this build to production
