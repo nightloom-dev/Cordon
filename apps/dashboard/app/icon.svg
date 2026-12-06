@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="2 2 60 60">
+  <title>Cordon</title>
+  <style>
+    .second { fill: #0c0708; }
+    @media (prefers-color-scheme: dark) { .second { fill: #faf8f8; } }
+  </style>
+  <path fill="#e7000b" d="M49.17 9.88A28 28 0 0 0 9.88 49.17L18.49 40.56A16 16 0 0 1 40.56 18.49Z"/>
+  <path class="second" d="M14.83 54.12A28 28 0 0 0 54.12 14.83L45.51 23.44A16 16 0 0 1 23.44 45.51Z"/>
+</svg>
