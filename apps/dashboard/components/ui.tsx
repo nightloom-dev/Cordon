@@ -13,20 +13,21 @@ export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
 }
 
-/** The mark: the road sign for "no entry", a disc and a bar. */
+/*
+ * The mark: a ring cut in two on the diagonal. Neither half closes it alone, as neither the
+ * agent's key nor the Guardian's moves the money alone. The same paths are in docs/brand and
+ * app/icon.svg.
+ */
+const MARK_FIRST = "M49.17 9.88A28 28 0 0 0 9.88 49.17L18.49 40.56A16 16 0 0 1 40.56 18.49Z";
+const MARK_SECOND = "M14.83 54.12A28 28 0 0 0 54.12 14.83L45.51 23.44A16 16 0 0 1 23.44 45.51Z";
+
+/** `red` is for the dark page: a red half and a light one. `white` is for red surfaces. */
 export function Logo({ size = 28, tone = "red" }: { size?: number; tone?: "red" | "white" }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" role="img" aria-label="Cordon">
+    <svg width={size} height={size} viewBox="2 2 60 60" role="img" aria-label="Cordon">
       <title>Cordon</title>
-      <circle cx="16" cy="16" r="15" className={tone === "red" ? "fill-red-600" : "fill-white"} />
-      <rect
-        x="6.5"
-        y="13"
-        width="19"
-        height="6"
-        rx="1.5"
-        className={tone === "red" ? "fill-white" : "fill-red-700"}
-      />
+      <path d={MARK_FIRST} className={tone === "red" ? "fill-red-600" : "fill-white"} />
+      <path d={MARK_SECOND} className={tone === "red" ? "fill-ink-50" : "fill-white"} />
     </svg>
   );
 }
