@@ -84,7 +84,8 @@ cat <<'NEXT'
 
 ==> next
   1. Start the services:   cargo run --release -p cordon-guardian   and   -p cordon-facilitator
-  2. Open the dashboard (pnpm dev:dashboard), verify the principal and create the mandate
-     with the principal's wallet; put its id in DEMO_MANDATE_ID.
+  2. pnpm exec tsx scripts/dashboard-env.ts, then open the dashboard (pnpm dev:dashboard),
+     verify the principal and create the mandate with the principal's wallet; put its id
+     in DEMO_MANDATE_ID.
   3. Merchants on the real backend: pnpm dev:merchants; then the demo: pnpm e2e
 NEXT

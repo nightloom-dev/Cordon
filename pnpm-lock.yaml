@@ -212,6 +212,12 @@ importers:
 
   apps/dashboard:
     dependencies:
+      '@concordium/browser-wallet-api-helpers':
+        specifier: ^3.3.0
+        version: 3.3.0(@concordium/web-sdk@12.1.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0))(@protobuf-ts/runtime-rpc@2.11.1)
+      '@concordium/web-sdk':
+        specifier: 12.1.0
+        version: 12.1.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0)
       '@cordon/sdk':
         specifier: workspace:*
         version: link:../../packages/cordon-sdk
@@ -351,6 +357,12 @@ packages:
     engines: {node: '>=14.21.3'}
     cpu: [x64]
     os: [win32]
+
+  '@concordium/browser-wallet-api-helpers@3.3.0':
+    resolution: {integrity: sha512-rs0oahrCXqFjGJo0ZFz0XDQ4w5+jTLfqbX5bqOlPspq69U22O4pbzg7F7vrjZmrUaVujPO8vSOf/GeKfYIF5dQ==}
+    peerDependencies:
+      '@concordium/web-sdk': ^12.0.2
+      '@protobuf-ts/runtime-rpc': ^2.9.1
 
   '@concordium/rust-bindings@4.1.0':
     resolution: {integrity: sha512-3rblON3fFq01/qFtBcDnBMaQF9h1nHy5a/a/t5UfXM63mHBvhWEqN3xj6Lcd89NpwsKTnLnxJs5XOvT0+56EKA==}
@@ -2044,6 +2056,11 @@ snapshots:
 
   '@biomejs/cli-win32-x64@2.6.10':
     optional: true
+
+  '@concordium/browser-wallet-api-helpers@3.3.0(@concordium/web-sdk@12.1.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0))(@protobuf-ts/runtime-rpc@2.11.1)':
+    dependencies:
+      '@concordium/web-sdk': 12.1.0(@protobuf-ts/runtime-rpc@2.11.1)(cbor2@1.12.0)
+      '@protobuf-ts/runtime-rpc': 2.11.1
 
   '@concordium/rust-bindings@4.1.0': {}
 

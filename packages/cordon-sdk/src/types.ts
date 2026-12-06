@@ -371,4 +371,6 @@ export interface CreateMandateParams {
   readonly requireVerifiedMerchant: boolean;
   readonly recipients?: "Any" | { readonly Limited: readonly string[] };
   readonly label?: string;
+  /** The `VAA` transaction of the principal's Verify & Access, anchored in the mandate. */
+  readonly vaaTxHash?: string;
 }

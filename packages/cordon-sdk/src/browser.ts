@@ -4,6 +4,7 @@
  * WebAssembly, which a page that only reads and approves has no use for.
  */
 export * from "./client.ts";
+export * from "./mandate.ts";
 export * from "./merkle.ts";
 export * from "./types.ts";
 export * from "./wire.ts";

@@ -106,3 +106,94 @@ it("lets an MCP client spend under a mandate, and only within it", async () => {
     entry: { decision: "DENY", reason: "PAYTO_WALLET_MISMATCH" },
   });
 });
+
+it("on the live network, sends sub_delegate as the parent's agent and registers the child", async () => {
+  const ORCHESTRATOR = "2xBpaHottqhwFZURMZW4uZduQvpxNDSy46iXMYs9kceNGaPpZX";
+  const SUBAGENT = "2y57FyMyqAfY7X1SuSWJ5VMt1Z3ZgxbKt9w5mGoTwqA7YcpbXr";
+  const LOCK = "2xdTv8awN1BjgYEw8W1BVXVtiEwG2b29U8KoZQqJrDuEqddseE";
+  const HOLDER = "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c";
+  const stack = await mockStack();
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
+  const parent = { id: 1, agentAccount: ORCHESTRATOR, lockAccount: LOCK };
+  // Any mandate view will do for the Guardian's answer: the test checks what is sent.
+  const child = await stack.guardian.mockCreateMandate({
+    principalAccount: "",
+    totalCap: "10000000",
+    maxPerTx: "5000000",
+    dailyLimit: "10000000",
+    humanConsentThreshold: "5000000",
+    expiry: tomorrow,
+    allowedScopeMask: SCOPE.data,
+    maxDepth: 1,
+    requireVerifiedMerchant: true,
+  });
+  const sent: { keyExport: string; parameter: Record<string, unknown> }[] = [];
+  const registered: unknown[] = [];
+  let refuse = false;
+  const guardian = {
+    health: async () => ({ mock: false, contracts: { cordonMandate: "<9,0>" } }),
+    mandate: async () => ({ mandate: parent }),
+    registerLocal: async (body: unknown) => {
+      registered.push(body);
+      return { mandate: child.mandate };
+    },
+  } as unknown as typeof stack.guardian;
+  const input = {
+    parentMandateId: 1,
+    childAgentTokenId: 8,
+    childAgentAccount: SUBAGENT,
+    totalCap: "10000000",
+    maxPerTx: "5000000",
+    scopeMask: SCOPE.data,
+    expiryIso: tomorrow,
+  };
+  const context = {
+    guardian,
+    agentKeyHex: "",
+    nonce: async () => 0n,
+    registryUrl: "http://registry.invalid",
+    agentKeys: new Map([
+      [ORCHESTRATOR, "orchestrator export"],
+      [SUBAGENT, "subagent export"],
+    ]),
+    readKeyExport: (json: string) => ({
+      address: "",
+      verifyKey: json === "subagent export" ? HOLDER : "",
+    }),
+    callMandate: async (
+      keyExport: string,
+      _contract: string,
+      _entrypoint: string,
+      parameter: object,
+    ) => {
+      sent.push({ keyExport, parameter: parameter as Record<string, unknown> });
+      return refuse
+        ? { txHash: "ab".repeat(32), rejectCode: "AttenuationViolation", events: [] }
+        : {
+            txHash: "cd".repeat(32),
+            rejectCode: null,
+            events: [{ SubMandateCreated: { mandate_id: 4n } }],
+          };
+    },
+  };
+  const { subDelegate } = await import("../src/tools.ts");
+
+  expect(await subDelegate(context, input)).toMatchObject({ ok: true, txHash: "cd".repeat(32) });
+  expect(sent[0]?.keyExport).toBe("orchestrator export");
+  expect(sent[0]?.parameter).toMatchObject({ parent_id: 1, child_cis4_holder_key: HOLDER });
+  expect(registered).toEqual([
+    { createTxHash: "cd".repeat(32), mandateId: 4, lockAccount: LOCK, agentPubKey: HOLDER },
+  ]);
+
+  refuse = true;
+  expect(await subDelegate(context, { ...input, totalCap: "20000000" })).toEqual({
+    ok: false,
+    rejectCode: "AttenuationViolation",
+    txHash: "ab".repeat(32),
+  });
+  expect(registered).toHaveLength(1);
+  expect(await subDelegate({ ...context, agentKeys: new Map() }, input)).toMatchObject({
+    ok: false,
+    rejectCode: "NoAgentKey",
+  });
+});

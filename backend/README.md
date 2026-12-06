@@ -38,8 +38,12 @@ repository root, the end-to-end demo runs against it (21 checks).
    `scripts/agents.example.json`) in the CIS-8004 registry; the values land in `.env`.
 4. `cargo run --release -p cordon-guardian` and `cargo run --release -p cordon-facilitator`
    (`CORDON_LEDGER=grpc`); `cargo run -p cordon-cli -- status` checks both.
-5. Create the mandate from the dashboard with the principal's wallet; then `pnpm e2e` with
-   `DEMO_MANDATE_ID` and `DEMO_AGENT_K2_PRIVKEY_HEX` set.
+5. `pnpm exec tsx scripts/dashboard-env.ts` writes the dashboard's public settings
+   (`apps/dashboard/.env.local`); then `pnpm dev:dashboard`, with the Concordium Browser Wallet
+   on the principal's account. Verify, set the limits and issue: the wallet signs
+   `create_mandate`, and the Guardian anchors the consent and issues the agent's credential.
+   Sub-mandates, approvals and the kill switch are signed by the wallet the same way.
+6. Put the new mandate's id in `DEMO_MANDATE_ID`; then `pnpm e2e`.
 
 Other commands: `cordon keygen`, `cordon attack-leaked-key --mandate <id>`,
 `cordon migrate --pll --mandate <id>`; `cordon --help` lists them all.

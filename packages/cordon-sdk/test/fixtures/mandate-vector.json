@@ -1,0 +1,44 @@
+{
+  "setup": {
+    "principalAccount": "2xBpaHottqhwFZURMZW4uZduQvpxNDSy46iXMYs9kceNGaPpZX",
+    "lockAccount": "2xdTv8awN1BjgYEw8W1BVXVtiEwG2b29U8KoZQqJrDuEqddseE",
+    "agentAccount": "2y57FyMyqAfY7X1SuSWJ5VMt1Z3ZgxbKt9w5mGoTwqA7YcpbXr",
+    "agentTokenId": 7,
+    "agentHolderKey": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+    "tokenId": "EUDemo",
+    "vaaTxHash": "abababababababababababababababababababababababababababababababab"
+  },
+  "terms": {
+    "principalAccount": "2xBpaHottqhwFZURMZW4uZduQvpxNDSy46iXMYs9kceNGaPpZX",
+    "totalCap": "50000000",
+    "maxPerTx": "20000000",
+    "dailyLimit": "50000000",
+    "humanConsentThreshold": "15000000",
+    "expiry": "2026-12-13T00:00:00Z",
+    "allowedScopeMask": 3,
+    "maxDepth": 2,
+    "requireVerifiedMerchant": true
+  },
+  "consentDigestHex": "6d34eb6870eafb4c3938145d6c68322818cc760e7d82db3dd61f6350a17d1744",
+  "createMandateParameter": {
+    "lock_account": "2xdTv8awN1BjgYEw8W1BVXVtiEwG2b29U8KoZQqJrDuEqddseE",
+    "agent_account": "2y57FyMyqAfY7X1SuSWJ5VMt1Z3ZgxbKt9w5mGoTwqA7YcpbXr",
+    "agent_token_id": 7,
+    "cis4_holder_key": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+    "allowed_token_id": "EUDemo",
+    "total_cap": 50000000,
+    "max_per_tx": 20000000,
+    "daily_limit": 50000000,
+    "human_consent_threshold": 15000000,
+    "expiry": "2026-12-13T00:00:00.000Z",
+    "max_depth": 2,
+    "allowed_scope_mask": 3,
+    "recipients": {
+      "Any": []
+    },
+    "require_verified_merchant": true,
+    "consent_anchor_hash": "6d34eb6870eafb4c3938145d6c68322818cc760e7d82db3dd61f6350a17d1744",
+    "vaa_anchor_hash": "abababababababababababababababababababababababababababababababab"
+  },
+  "createMandateParameterHex": "020202020202020202020202020202020202020202020202020202020202020203030303030303030303030303030303030303030303030303030303030303030700000000000000d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a06000000455544656d6f80f0fa0200000000002d31010000000080f0fa0200000000c0e1e400000000000000b36ca201000002030000000000000000016d34eb6870eafb4c3938145d6c68322818cc760e7d82db3dd61f6350a17d1744abababababababababababababababababababababababababababababababab"
+}
