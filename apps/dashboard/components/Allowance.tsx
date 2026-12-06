@@ -1,24 +1,12 @@
 "use client";
 
 import { SCOPE } from "@cordon/sdk/browser";
-import {
-  ArrowRight,
-  BadgeCheck,
-  Ban,
-  Check,
-  Cpu,
-  Database,
-  LoaderCircle,
-  ScanFace,
-  Wine,
-} from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { type CordonState, euros, guardian, principalFor, toUnits } from "@/lib/cordon";
-import { CATEGORIES, day, scopeLabels, validThru } from "@/lib/format";
-import { Button, Card, cx, Field, Input, Logo, Problem, Switch } from "./ui";
-
-const ICONS = { [SCOPE.data]: Database, [SCOPE.regulatedGoods]: Wine, [SCOPE.compute]: Cpu };
+import { CATEGORIES, day, scopeLabels } from "@/lib/format";
+import { Plate } from "./lock";
+import { Button, cx, Field, Input, Lamp, Logo, Problem, Switch, Tag } from "./ui";
 
 const FACTS = { age18: "Over 18", eu: "EU resident", notSanctioned: "Not sanctioned" } as const;
 
@@ -38,59 +26,47 @@ interface Limits {
 
 const money = (amount: number) => euros(toUnits(amount));
 
-/** The allowance as the thing it is like: a card with a limit, in the brand's red. */
-function AllowanceCard({ limits, until }: { limits: Limits; until: number | null }) {
+/** The allowance as the plate a machine carries: what it is rated for, and until when. */
+function Rating({ limits, until }: { limits: Limits; until: number | null }) {
   const terms = [
     ["Per purchase", money(limits.perPurchase)],
     ["Per day", money(limits.daily)],
     ["Ask above", money(limits.askAbove)],
-    ["Valid thru", until === null ? "··/··" : validThru(until)],
+    ["Valid until", until === null ? "··" : day(until)],
   ] as const;
   return (
-    <div className="relative isolate flex aspect-[1.586] flex-col overflow-hidden rounded-[26px] bg-linear-to-br from-red-600 via-red-700 to-red-950 p-6 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.3),inset_0_0_0_1px_rgb(255_255_255/0.08),0_40px_70px_-30px_rgb(231_0_11/0.8)]">
-      <div
-        aria-hidden="true"
-        className="-z-10 absolute inset-0 bg-[radial-gradient(120%_90%_at_0%_0%,rgb(255_255_255/0.2),transparent_55%)]"
-      />
-      {/* A darker panel on the diagonal, as cards have: one clean edge and nothing cut off. */}
-      <div
-        aria-hidden="true"
-        className="-z-10 absolute inset-0 bg-[linear-gradient(118deg,transparent_58%,rgb(0_0_0/0.16)_58%,rgb(0_0_0/0.3))]"
-      />
-      <div aria-hidden="true" className="tape-light absolute inset-x-0 bottom-0 h-1.5 opacity-30" />
-
-      <div className="flex items-center justify-between">
-        <span className="flex items-center gap-2 font-semibold text-sm tracking-tight">
+    <Plate className="px-[30px] pt-7 pb-4">
+      <div className="flex items-center justify-between gap-4">
+        <span className="caps flex items-center gap-2.5 font-bold text-[17px] text-ivory tracking-[0.14em]">
           <span aria-hidden="true">
-            <Logo tone="white" size={22} />
+            <Logo size={20} />
           </span>
           Cordon
         </span>
-        <span className="font-semibold text-[10px] text-white/80 uppercase tracking-[0.22em]">
-          Allowance
-        </span>
+        <span className="caps text-[12px] text-steel tracking-[0.12em]">Allowance</span>
       </div>
 
-      <div className="mt-auto">
-        <div className="font-medium text-[10px] text-white/75 uppercase tracking-[0.18em]">
-          Total budget
-        </div>
-        <div className="mt-1 font-semibold text-[40px] tabular-nums leading-none tracking-[-0.03em] sm:text-[44px]">
+      <div className="mt-7">
+        <div className="caps text-[12px] text-steel tracking-[0.12em]">Total budget</div>
+        <div className="mt-1 font-cond font-semibold text-[64px] text-ivory tabular-nums leading-none">
           {money(limits.total)}
         </div>
       </div>
 
-      <dl className="mt-5 grid grid-cols-4 gap-2">
-        {terms.map(([label, value]) => (
-          <div key={label}>
-            <dt className="font-medium text-[9px] text-white/75 uppercase tracking-[0.12em]">
-              {label}
-            </dt>
-            <dd className="mt-0.5 font-medium text-[13px] tabular-nums">{value}</dd>
+      <dl className="mt-6 grid grid-cols-2">
+        {terms.map(([label, value], at) => (
+          <div
+            key={label}
+            className={cx("border-rule border-t py-3", at % 2 === 0 ? "pr-4" : "border-l pl-4")}
+          >
+            <dt className="caps text-[12px] text-steel tracking-[0.12em]">{label}</dt>
+            <dd className="font-cond font-semibold text-[26px] text-ivory tabular-nums leading-[1.15]">
+              {value}
+            </dd>
           </div>
         ))}
       </dl>
-    </div>
+    </Plate>
   );
 }
 
@@ -121,30 +97,32 @@ function Terms({
     "Change the keys of your account",
     "Hand another agent more than it has itself",
   ];
+  const heading = "caps text-[13px] text-steel tracking-[0.12em]";
+  const line = "flex gap-3 text-[15px] text-ivory leading-snug";
   return (
-    <div className="mt-6 space-y-5 px-1">
+    <div className="mt-8 space-y-7">
       <div>
-        <h3 className="font-semibold text-[11px] text-ink-400 uppercase tracking-[0.14em]">
-          Your agent may
-        </h3>
+        <h3 className={heading}>Your agent may</h3>
         <ul className="mt-3 space-y-2.5">
-          {may.map((line) => (
-            <li key={line} className="flex gap-2.5 text-ink-200 text-sm leading-snug">
-              <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-emerald-400" />
-              {line}
+          {may.map((each) => (
+            <li key={each} className={line}>
+              <span aria-hidden="true" className="mt-[0.42em] size-[7px] shrink-0 bg-ivory" />
+              {each}
             </li>
           ))}
         </ul>
       </div>
       <div>
-        <h3 className="font-semibold text-[11px] text-ink-400 uppercase tracking-[0.14em]">
-          It can never
-        </h3>
+        <h3 className={heading}>It can never</h3>
         <ul className="mt-3 space-y-2.5">
-          {never.map((line) => (
-            <li key={line} className="flex gap-2.5 text-ink-200 text-sm leading-snug">
-              <Ban aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-red-400" />
-              {line}
+          {never.map((each) => (
+            <li key={each} className={line}>
+              {/* Hatched, as what is guarded is everywhere on the page. */}
+              <span
+                aria-hidden="true"
+                className="hatch mt-[0.28em] size-[11px] shrink-0 border border-ivory text-ivory"
+              />
+              {each}
             </li>
           ))}
         </ul>
@@ -163,58 +141,60 @@ function Identity({
   const facts = (Object.keys(FACTS) as (keyof typeof FACTS)[]).filter(
     (fact) => session?.verified?.[fact],
   );
+  const verified = session?.verified != null;
   return (
     <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
       <div
         className={cx(
-          "relative grid size-[168px] shrink-0 place-items-center rounded-2xl transition",
-          session === null ? "border border-white/15 border-dashed bg-ink-950/50" : "bg-white",
+          "relative grid size-[176px] shrink-0 place-items-center rounded-xs",
+          session === null ? "border border-rule border-dashed" : "bg-ivory text-ground",
         )}
       >
         {session === null ? (
-          <ScanFace aria-hidden="true" className="size-12 text-ink-600" strokeWidth={1.25} />
+          <span className="caps px-5 text-center text-[12px] text-dim leading-normal tracking-[0.1em]">
+            The code to scan appears here
+          </span>
         ) : (
           <QRCodeSVG
             value={session.qrPayload}
             size={144}
-            bgColor="#ffffff"
-            fgColor="#12090a"
-            className={cx("transition", session.verified === null ? "" : "opacity-25")}
+            bgColor="transparent"
+            fgColor="currentColor"
+            title="QR code for the Concordium ID app"
+            className={cx("transition-opacity duration-300", verified ? "opacity-20" : "")}
           />
         )}
-        {session?.verified == null ? null : (
-          <span className="absolute grid size-14 animate-pop place-items-center rounded-full bg-emerald-500 text-white shadow-[0_0_0_6px_white]">
-            <Check aria-hidden="true" className="size-7" strokeWidth={3} />
+        {verified ? (
+          <span className="caps absolute animate-rise bg-ground px-3 py-1.5 text-[15px] text-ivory tracking-[0.12em]">
+            Verified
           </span>
-        )}
+        ) : null}
       </div>
       <div className="min-w-0">
-        <p className="text-ink-300 text-sm leading-relaxed">
+        <p className="max-w-[520px] text-[15px] text-steel leading-relaxed">
           Scan once with the Concordium ID app. Your agent can then prove you are an adult in the EU
           to a shop that has to ask, without the shop learning anything else about you.
         </p>
         <div className="mt-5">
           {session === null ? (
-            <Button icon={<ScanFace aria-hidden="true" />} onClick={start}>
-              Start verification
-            </Button>
+            <Button onClick={start}>Start verification</Button>
           ) : session.verified === null ? (
-            <span className="inline-flex items-center gap-2.5 font-medium text-amber-200 text-sm">
-              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+            <span className="caps inline-flex min-h-11 items-center gap-2.5 text-[15px] text-brass">
+              <Lamp state="wait" />
               Waiting for the ID app…
             </span>
           ) : (
-            <ul className="flex flex-wrap gap-2">
+            <ul className="flex min-h-11 flex-wrap items-center gap-1.5">
               {facts.map((fact, at) => (
                 <li
                   key={fact}
                   style={{ animationDelay: `${at * 110}ms` }}
-                  className="flex animate-rise items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 py-1 pr-3 pl-1.5 font-medium text-emerald-200 text-sm"
+                  className="flex animate-rise"
                 >
-                  <span className="grid size-5 place-items-center rounded-full bg-emerald-500 text-white">
-                    <Check aria-hidden="true" className="size-3" strokeWidth={3.5} />
-                  </span>
-                  {FACTS[fact]}
+                  <Tag strong>
+                    <Lamp />
+                    {FACTS[fact]}
+                  </Tag>
                 </li>
               ))}
             </ul>
@@ -222,6 +202,35 @@ function Identity({
         </div>
       </div>
     </div>
+  );
+}
+
+/** One of the two things the principal does here, under its number. */
+function Step({
+  number,
+  title,
+  state,
+  children,
+}: {
+  number: number;
+  title: string;
+  /** What is said at the end of its heading, once there is something to say. */
+  state?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="border-rule border-t pt-7 pb-11">
+      <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2.5">
+        <span className="caps shrink-0 rounded-xs border border-brass px-[9px] py-[3px] text-[14px] text-brass">
+          Step {number}
+        </span>
+        <h2 className="caps text-[clamp(26px,3vw,36px)] text-ivory leading-none tracking-[0.01em]">
+          {title}
+        </h2>
+        {state === undefined || state === null ? null : <span className="ml-auto">{state}</span>}
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -316,25 +325,25 @@ export function Allowance({ cordon, onIssued }: { cordon: CordonState; onIssued:
   );
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
-      <div className="space-y-6">
-        <Card
-          eyebrow="Step 1"
+    <div className="mt-12 grid items-start gap-x-14 gap-y-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+      <div>
+        <Step
+          number={1}
           title="Confirm who you are"
-          action={
+          state={
             verified ? (
-              <span className="flex items-center gap-1.5 font-medium text-emerald-300 text-xs">
-                <BadgeCheck aria-hidden="true" className="size-4" />
+              <span className="caps flex items-center gap-2 text-[13px] text-ivory tracking-[0.1em]">
+                <Lamp />
                 Verified
               </span>
             ) : null
           }
         >
           <Identity session={session} start={verify} />
-        </Card>
+        </Step>
 
-        <Card eyebrow="Step 2" title="Set the allowance">
-          <div className="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+        <Step number={2} title="Set the allowance">
+          <div className="grid gap-x-7 gap-y-6 sm:grid-cols-2">
             {amount("total", "Total budget")}
             <Field label="Valid for">
               <Input
@@ -355,47 +364,59 @@ export function Allowance({ cordon, onIssued }: { cordon: CordonState; onIssued:
             </div>
           </div>
 
-          <fieldset className="mt-7">
-            <legend className="font-medium text-[13px] text-ink-300">The agent may buy</legend>
-            <div className="mt-2.5 grid gap-3 sm:grid-cols-3">
-              {CATEGORIES.map(({ bit, label, note }) => {
-                const Icon = ICONS[bit];
-                return (
-                  <label key={bit} className="relative cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="peer sr-only"
-                      checked={(scope & bit) !== 0}
-                      onChange={() => setScope(scope ^ bit)}
-                    />
-                    <span className="flex h-full flex-col rounded-2xl border border-white/[0.08] bg-ink-950/50 p-4 transition hover:border-white/20 peer-checked:border-red-500/60 peer-checked:bg-red-500/[0.09] peer-focus-visible:outline-2 peer-focus-visible:outline-red-400 peer-focus-visible:outline-offset-2 peer-checked:[&>svg]:text-red-400">
-                      <Icon aria-hidden="true" className="size-5 text-ink-400 transition" />
-                      <span className="mt-3 font-medium text-ink-100 text-sm">{label}</span>
-                      <span className="mt-0.5 text-ink-400 text-xs">{note}</span>
-                    </span>
-                    <span
+          {/* Side by side where the column has room for three, whatever the screen is. */}
+          <fieldset className="@container mt-8">
+            <legend className="caps text-[13px] text-steel tracking-[0.1em]">
+              The agent may buy
+            </legend>
+            <div className="mt-2 grid @xl:grid-cols-3 gap-2">
+              {CATEGORIES.map(({ bit, label, note }) => (
+                <label
+                  key={bit}
+                  className="group flex cursor-pointer gap-3 rounded-xs border border-rule p-3.5 transition-colors hover:border-steel has-[:checked]:border-ivory has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brass has-[:focus-visible]:outline-offset-2"
+                >
+                  <input
+                    type="checkbox"
+                    className="peer sr-only"
+                    checked={(scope & bit) !== 0}
+                    onChange={() => setScope(scope ^ bit)}
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="mt-px grid size-5 shrink-0 place-items-center rounded-xs border border-ivory text-ground transition-colors peer-checked:border-brass peer-checked:bg-brass"
+                  >
+                    <svg
                       aria-hidden="true"
-                      className="absolute top-3.5 right-3.5 grid size-5 scale-50 place-items-center rounded-full bg-red-600 text-white opacity-0 transition peer-checked:scale-100 peer-checked:opacity-100"
+                      viewBox="0 0 12 12"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      className="size-3 opacity-0 group-has-[:checked]:opacity-100"
                     >
-                      <Check className="size-3" strokeWidth={3.5} />
+                      <path d="M2 6.4 4.8 9 10 3" />
+                    </svg>
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-[15px] text-steel transition-colors group-has-[:checked]:text-ivory">
+                      {label}
                     </span>
-                  </label>
-                );
-              })}
+                    <span className="block text-[13px] text-steel">{note}</span>
+                  </span>
+                </label>
+              ))}
             </div>
           </fieldset>
 
-          <div className="mt-3">
+          <div className="mt-2 rounded-xs border border-rule px-3.5 py-2">
             <Switch
               checked={verifiedOnly}
               onChange={() => setVerifiedOnly(!verifiedOnly)}
               label="Only from verified merchants"
               note="Those holding a Verified by Concordium badge"
-              icon={<BadgeCheck aria-hidden="true" className="size-5 shrink-0 text-ink-400" />}
             />
           </div>
 
-          <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
             <Button
               size="lg"
               onClick={issue}
@@ -404,25 +425,24 @@ export function Allowance({ cordon, onIssued }: { cordon: CordonState; onIssued:
               className="max-sm:w-full"
             >
               {busy ? "Issuing…" : "Approve and issue"}
-              {busy ? null : <ArrowRight aria-hidden="true" />}
             </Button>
-            {missing === null ? null : <span className="text-ink-400 text-sm">{missing}</span>}
+            {missing === null ? null : <span className="text-[14px] text-steel">{missing}</span>}
           </div>
           {error === null ? null : (
             <div className="mt-4">
               <Problem>{error}</Problem>
             </div>
           )}
-        </Card>
+        </Step>
       </div>
 
-      <aside className="lg:sticky lg:top-24">
-        <AllowanceCard limits={limits} until={until} />
+      <aside className="pb-4 lg:sticky lg:top-24">
+        <Rating limits={limits} until={until} />
         <Terms limits={limits} scope={scope} verifiedOnly={verifiedOnly} until={until} />
         {existing === undefined ? null : (
-          <p className="mt-6 rounded-2xl border border-white/[0.07] bg-white/[0.03] p-4 text-ink-400 text-xs leading-relaxed">
+          <p className="mt-7 border-line border-t pt-4 text-[13px] text-steel leading-relaxed">
             You already have an allowance of{" "}
-            <span className="text-ink-200">{euros(existing.totalCap)}</span>
+            <span className="text-ivory">{euros(existing.totalCap)}</span>
             {existing.effectiveRevoked ? ", stopped" : ""}. Issuing another opens a new one, and
             this page then shows the newest.
           </p>

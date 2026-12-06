@@ -1,6 +1,5 @@
 "use client";
 
-import { Check, Copy, LoaderCircle } from "lucide-react";
 import {
   type ButtonHTMLAttributes,
   type ChangeEventHandler,
@@ -21,91 +20,53 @@ export function cx(...parts: (string | false | null | undefined)[]): string {
 const MARK_FIRST = "M49.17 9.88A28 28 0 0 0 9.88 49.17L18.49 40.56A16 16 0 0 1 40.56 18.49Z";
 const MARK_SECOND = "M14.83 54.12A28 28 0 0 0 54.12 14.83L45.51 23.44A16 16 0 0 1 23.44 45.51Z";
 
-/** `red` is for the dark page: a red half and a light one. `white` is for red surfaces. */
-export function Logo({ size = 28, tone = "red" }: { size?: number; tone?: "red" | "white" }) {
+/** The mark on the page's gunmetal: one half brass, the other ivory. */
+export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="2 2 60 60" role="img" aria-label="Cordon">
+    <svg
+      width={size}
+      height={size}
+      viewBox="2 2 60 60"
+      role="img"
+      aria-label="Cordon"
+      className="shrink-0"
+    >
       <title>Cordon</title>
-      <path d={MARK_FIRST} className={tone === "red" ? "fill-red-600" : "fill-white"} />
-      <path d={MARK_SECOND} className={tone === "red" ? "fill-ink-50" : "fill-white"} />
+      <path d={MARK_FIRST} className="fill-brass" />
+      <path d={MARK_SECOND} className="fill-ivory" />
     </svg>
   );
 }
 
-const CARD_TONES = {
-  plain: "border-white/[0.07]",
-  signal: "border-red-500/30",
-  wait: "border-amber-400/35",
-};
-
-export function Card({
-  eyebrow,
-  title,
-  action,
-  tone = "plain",
-  className,
-  children,
-}: {
-  eyebrow?: string;
-  title?: string;
-  action?: ReactNode;
-  tone?: keyof typeof CARD_TONES;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section
-      className={cx(
-        "lit relative overflow-hidden rounded-3xl border bg-ink-900/75 backdrop-blur-md",
-        CARD_TONES[tone],
-        className,
-      )}
-    >
-      {tone === "signal" ? <div aria-hidden="true" className="tape h-1.5 w-full" /> : null}
-      <div className="p-5 sm:p-7">
-        {title === undefined ? null : (
-          <header className="mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-            <div>
-              {eyebrow === undefined ? null : (
-                <p className="mb-1.5 font-semibold text-[11px] text-red-400 uppercase tracking-[0.14em]">
-                  {eyebrow}
-                </p>
-              )}
-              <h2 className="font-semibold text-ink-50 text-lg tracking-tight">{title}</h2>
-            </div>
-            {action}
-          </header>
-        )}
-        {children}
-      </div>
-    </section>
-  );
-}
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-brass focus-visible:outline-offset-2";
 
 const TONES = {
-  primary:
-    "bg-red-600 text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.22),0_10px_30px_-10px_rgb(231_0_11/0.85)] hover:-translate-y-px hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.32),0_16px_38px_-8px_rgb(231_0_11/0.95)] active:translate-y-0 active:bg-red-700",
-  quiet:
-    "border border-white/10 bg-white/[0.04] text-ink-100 hover:border-white/25 hover:bg-white/[0.09]",
-  ghost: "text-ink-300 hover:bg-white/[0.07] hover:text-ink-50",
-  danger:
-    "border border-red-500/45 bg-red-500/10 text-red-300 hover:border-red-400 hover:bg-red-500/20 hover:text-red-100",
+  // Yours to press: approve, issue, delegate.
+  brass:
+    "caps border border-brass bg-brass text-ground tracking-[0.07em] hover:border-ivory hover:bg-ivory",
+  line: "caps border border-ivory text-ivory tracking-[0.07em] hover:bg-ivory hover:text-ground",
+  // The plainest strong thing on the page: the word that ends a branch.
+  solid:
+    "caps border border-ivory bg-ivory text-ground tracking-[0.07em] hover:border-steel hover:bg-steel",
   // What a thief would press: dashed until it is tried.
   attack:
-    "border border-dashed border-red-400/60 bg-red-950/40 text-red-200 hover:border-solid hover:border-red-500 hover:bg-red-600 hover:text-white",
+    "caps border border-ivory border-dashed text-ivory tracking-[0.07em] hover:border-solid hover:bg-ivory hover:text-ground",
+  // Under a hatched guard, as a switch that must not be thrown by accident.
+  kill: "caps hatch border border-ivory bg-[length:12px_100%] bg-no-repeat pl-7 text-ivory tracking-[0.07em] hover:bg-ivory hover:text-ground",
+  // A word to press, beside the buttons: cancel, copy.
+  text: "font-medium text-ivory underline underline-offset-[3px] hover:text-brass",
 };
 
 const SIZES = {
-  sm: "h-8 gap-1.5 rounded-lg px-3 text-xs [&_svg]:size-3.5",
-  md: "h-10 gap-2 rounded-xl px-4 text-sm [&_svg]:size-4",
-  lg: "h-12 gap-2.5 rounded-2xl px-6 text-[15px] [&_svg]:size-[18px]",
+  sm: "min-h-11 px-3.5 text-[14px]",
+  md: "min-h-11 px-5 text-[15px]",
+  lg: "min-h-13 px-7 text-[17px]",
 };
 
 export function Button({
-  tone = "primary",
+  tone = "brass",
   size = "md",
   busy = false,
-  icon,
   className,
   children,
   disabled,
@@ -114,7 +75,6 @@ export function Button({
   tone?: keyof typeof TONES;
   size?: keyof typeof SIZES;
   busy?: boolean;
-  icon?: ReactNode;
 }) {
   return (
     <button
@@ -122,17 +82,34 @@ export function Button({
       {...props}
       disabled={disabled === true || busy}
       className={cx(
-        "inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap font-medium transition duration-150",
-        "focus-visible:outline-2 focus-visible:outline-red-400 focus-visible:outline-offset-2",
+        "inline-flex shrink-0 select-none items-center justify-center gap-2.5 whitespace-nowrap rounded-xs transition-colors duration-150",
         "disabled:pointer-events-none disabled:opacity-40",
-        SIZES[size],
+        FOCUS,
+        tone === "text" ? "min-h-11 px-1 text-[14px]" : SIZES[size],
         TONES[tone],
         className,
       )}
     >
-      {busy ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : icon}
+      {busy ? (
+        <span
+          aria-hidden="true"
+          className="size-3.5 animate-spin rounded-full border-2 border-current border-r-transparent"
+        />
+      ) : null}
       {children}
     </button>
+  );
+}
+
+/** A section's heading, and what stands at the other end of its line. */
+export function Head({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-4">
+      <h2 className="caps text-[clamp(30px,3.4vw,44px)] text-ivory leading-none tracking-[0.01em]">
+        {title}
+      </h2>
+      {children}
+    </div>
   );
 }
 
@@ -147,11 +124,11 @@ export function Field({
 }) {
   return (
     // biome-ignore lint/a11y/noLabelWithoutControl: the control is the child the caller passes.
-    <label className="block">
-      <span className="font-medium text-[13px] text-ink-300">{label}</span>
+    <label className="block min-w-0">
+      <span className="caps mb-1.5 block text-[13px] text-steel tracking-[0.1em]">{label}</span>
       {children}
       {hint === undefined ? null : (
-        <span className="mt-1.5 block text-ink-400 text-xs">{hint}</span>
+        <span className="mt-1.5 block text-[12px] text-dim">{hint}</span>
       )}
     </label>
   );
@@ -164,42 +141,56 @@ export function Input({
   ...props
 }: InputHTMLAttributes<HTMLInputElement> & { lead?: ReactNode; trail?: ReactNode }) {
   return (
-    <span className="mt-1.5 flex h-11 items-center gap-2 rounded-xl border border-white/10 bg-ink-950/70 px-3.5 transition focus-within:border-red-500/70 focus-within:ring-4 focus-within:ring-red-500/15">
-      {lead === undefined ? null : <span className="text-ink-400 text-sm">{lead}</span>}
+    <span className="flex min-h-11 items-center gap-2 rounded-xs border border-rule bg-panel px-3 transition-colors focus-within:border-ivory has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brass has-[:focus-visible]:outline-offset-2">
+      {lead === undefined ? null : (
+        <span className="font-cond font-semibold text-[22px] text-dim">{lead}</span>
+      )}
       <input
         {...props}
-        className="w-full min-w-0 bg-transparent text-[15px] text-ink-50 tabular-nums outline-none placeholder:text-ink-500"
+        className="w-full min-w-0 bg-transparent font-cond font-semibold text-[26px] text-ivory tabular-nums outline-none placeholder:text-dim"
       />
-      {trail === undefined ? null : <span className="shrink-0 text-ink-400 text-xs">{trail}</span>}
+      {trail === undefined ? null : (
+        <span className="caps shrink-0 text-[13px] text-dim tracking-[0.1em]">{trail}</span>
+      )}
     </span>
   );
 }
 
-const PILLS = {
-  good: "border-emerald-400/25 bg-emerald-400/10 text-emerald-300",
-  bad: "border-red-400/30 bg-red-500/15 text-red-300",
-  wait: "border-amber-400/30 bg-amber-400/10 text-amber-300",
-  plain: "border-white/10 bg-white/[0.05] text-ink-300",
+const LAMPS = {
+  // Lit: the thing is live.
+  on: "bg-ivory",
+  // A ring: it is at rest, or stopped.
+  off: "border border-steel",
+  // Brass: it is yours, or it waits on you.
+  yours: "bg-brass",
+  wait: "animate-wait border border-brass border-dashed",
 };
 
-export function Pill({
-  tone,
-  dot = false,
-  children,
-}: {
-  tone: keyof typeof PILLS;
-  dot?: boolean;
-  children: ReactNode;
-}) {
+/** A lamp on the panel, before a word that says what state a thing is in. */
+export function Lamp({ state = "on" }: { state?: keyof typeof LAMPS }) {
+  return <span aria-hidden="true" className={cx("size-2 shrink-0 rounded-full", LAMPS[state])} />;
+}
+
+/** A word on a small plate: what an agent may buy, and, in ivory, what was proven. */
+export function Tag({ strong = false, children }: { strong?: boolean; children: ReactNode }) {
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 font-medium text-xs",
-        PILLS[tone],
+        "caps inline-flex items-center gap-2 rounded-xs border px-[9px] py-1 text-[12px] tracking-[0.09em]",
+        strong ? "border-ivory text-ivory" : "border-rule text-steel",
       )}
     >
-      {dot ? <span aria-hidden="true" className="size-1.5 rounded-full bg-current" /> : null}
       {children}
+    </span>
+  );
+}
+
+/** An entry's number in the log. Barlow has no numero sign: N and the ordinal o make it. */
+export function Seq({ value }: { value: number | string }) {
+  return (
+    <span className="whitespace-nowrap tabular-nums">
+      <span aria-hidden="true">Nº</span>
+      <span className="sr-only">Number</span> {value}
     </span>
   );
 }
@@ -208,7 +199,7 @@ export function Pill({
 export function Hash({ value, href }: { value: string; href?: string | undefined }) {
   const short = value.length > 16 ? `${value.slice(0, 8)}…${value.slice(-6)}` : value;
   return href === undefined ? (
-    <span title={value} className="font-mono text-[0.92em] text-ink-300">
+    <span title={value} className="whitespace-nowrap">
       {short}
     </span>
   ) : (
@@ -217,13 +208,17 @@ export function Hash({ value, href }: { value: string; href?: string | undefined
       href={href}
       target="_blank"
       rel="noreferrer"
-      className="font-mono text-[0.92em] text-red-300 underline decoration-red-400/40 underline-offset-2 hover:decoration-red-300"
+      className={cx(
+        "whitespace-nowrap text-ivory underline decoration-rule underline-offset-[3px] hover:text-brass hover:decoration-brass",
+        FOCUS,
+      )}
     >
       {short}
     </a>
   );
 }
 
+/** Copies a value, and says so for a moment. */
 export function CopyButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -232,19 +227,9 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
     setTimeout(() => setCopied(false), 1400);
   };
   return (
-    <button
-      type="button"
-      onClick={copy}
-      aria-label={label}
-      title={label}
-      className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-400 transition hover:bg-white/[0.08] hover:text-ink-50 focus-visible:outline-2 focus-visible:outline-red-400"
-    >
-      {copied ? (
-        <Check aria-hidden="true" className="size-3.5 text-emerald-300" />
-      ) : (
-        <Copy aria-hidden="true" className="size-3.5" />
-      )}
-    </button>
+    <Button tone="text" onClick={copy} className="px-0">
+      <span aria-live="polite">{copied ? "Copied" : label}</span>
+    </Button>
   );
 }
 
@@ -261,7 +246,7 @@ export function Segmented<T extends string>({
   options: readonly { readonly value: T; readonly label: string; readonly count?: number }[];
 }) {
   return (
-    <fieldset className="inline-flex rounded-xl border border-white/[0.08] bg-ink-950/60 p-1">
+    <fieldset className="inline-flex rounded-xs border border-ivory">
       <legend className="sr-only">{label}</legend>
       {options.map((option) => (
         <button
@@ -270,15 +255,16 @@ export function Segmented<T extends string>({
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
           className={cx(
-            "flex h-8 items-center gap-1.5 rounded-lg px-3 font-medium text-xs transition focus-visible:outline-2 focus-visible:outline-red-400",
-            option.value === value
-              ? "bg-white/[0.1] text-ink-50 shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]"
-              : "text-ink-400 hover:text-ink-100",
+            "caps flex min-h-11 items-center gap-2 border-ivory border-l px-3 text-[15px] tracking-[0.07em] transition-colors first-of-type:border-l-0 sm:px-[18px]",
+            FOCUS,
+            option.value === value ? "bg-ivory text-ground" : "text-ivory hover:bg-panel",
           )}
         >
           {option.label}
           {option.count === undefined ? null : (
-            <span className="text-ink-400 tabular-nums">{option.count}</span>
+            <span className="font-mono font-normal text-[11px] tabular-nums tracking-normal">
+              {option.count}
+            </span>
           )}
         </button>
       ))}
@@ -286,25 +272,23 @@ export function Segmented<T extends string>({
   );
 }
 
+/** A lever of two positions: thrown to the right and brass, it is on. */
 export function Switch({
   checked,
   onChange,
   label,
   note,
-  icon,
 }: {
   checked: boolean;
   onChange: ChangeEventHandler<HTMLInputElement>;
   label: string;
   note?: string;
-  icon?: ReactNode;
 }) {
   return (
-    <label className="flex cursor-pointer items-center gap-3.5 rounded-2xl border border-white/[0.08] bg-ink-950/50 p-4 transition hover:border-white/20">
-      {icon}
+    <label className="flex min-h-11 cursor-pointer items-center gap-4">
       <span className="min-w-0 flex-1">
-        <span className="block font-medium text-ink-100 text-sm">{label}</span>
-        {note === undefined ? null : <span className="block text-ink-400 text-xs">{note}</span>}
+        <span className="block font-semibold text-[15px] text-ivory">{label}</span>
+        {note === undefined ? null : <span className="block text-[13px] text-steel">{note}</span>}
       </span>
       <input
         type="checkbox"
@@ -316,7 +300,7 @@ export function Switch({
       />
       <span
         aria-hidden="true"
-        className="relative h-6 w-11 shrink-0 rounded-full bg-ink-700 transition after:absolute after:top-0.5 after:left-0.5 after:size-5 after:rounded-full after:bg-white after:shadow-md after:transition peer-checked:bg-red-600 peer-checked:after:translate-x-5 peer-focus-visible:outline-2 peer-focus-visible:outline-red-400 peer-focus-visible:outline-offset-2"
+        className="relative h-6 w-11 shrink-0 rounded-xs border border-ivory after:absolute after:top-[3px] after:left-[3px] after:size-4 after:rounded-[1px] after:border after:border-ivory after:transition peer-checked:after:translate-x-5 peer-checked:after:border-brass peer-checked:after:bg-brass peer-focus-visible:outline-2 peer-focus-visible:outline-brass peer-focus-visible:outline-offset-2"
       />
     </label>
   );
@@ -324,35 +308,31 @@ export function Switch({
 
 /** What a screen says when it has nothing to show yet. */
 export function Empty({
-  icon,
   title,
   children,
   action,
 }: {
-  icon: ReactNode;
   title: string;
   children?: ReactNode;
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center px-6 py-14 text-center">
-      <span className="grid size-14 place-items-center rounded-2xl border border-white/[0.08] bg-white/[0.04] text-ink-400 [&_svg]:size-6">
-        {icon}
-      </span>
-      <h3 className="mt-5 font-semibold text-ink-50 text-lg tracking-tight">{title}</h3>
+    <div className="rounded-[3px] border border-line px-6 py-14 text-center">
+      <h3 className="caps text-[28px] text-ivory leading-none tracking-[0.02em]">{title}</h3>
       {children === undefined ? null : (
-        <p className="mt-1.5 max-w-sm text-ink-400 text-sm leading-relaxed">{children}</p>
+        <p className="mx-auto mt-3 max-w-sm text-[15px] text-steel leading-relaxed">{children}</p>
       )}
-      {action === undefined ? null : <div className="mt-6">{action}</div>}
+      {action === undefined ? null : <div className="mt-7">{action}</div>}
     </div>
   );
 }
 
-/** A line saying why something did not go through. */
+/** A line saying why something did not go through: ivory, with a square before it. */
 export function Problem({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="text-red-300 text-sm">
-      {children}
+    <p role="alert" className="flex gap-2.5 text-[14px] text-ivory leading-snug">
+      <span aria-hidden="true" className="mt-[0.4em] size-2 shrink-0 bg-ivory" />
+      <span className="min-w-0 break-words">{children}</span>
     </p>
   );
 }

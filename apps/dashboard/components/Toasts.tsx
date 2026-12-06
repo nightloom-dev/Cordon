@@ -1,17 +1,18 @@
 "use client";
 
 import type { AuditEntry } from "@cordon/sdk/browser";
-import { Check, Hand, ShieldX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { euros } from "@/lib/cordon";
-import { reasonFor } from "@/lib/reasons";
-import { cx } from "./ui";
+import { read } from "@/lib/decisions";
+import { Dots } from "./lock";
+import { cx, Seq } from "./ui";
 
 const SHOWN_FOR = 5200;
 
 /**
  * Decisions as they are made: each new entry of the log is shown for a few seconds, so a
- * purchase or an attack made elsewhere is seen here at once. Clicks pass through it.
+ * purchase or an attack made elsewhere is seen here at once. Clicks pass through it. It
+ * stands at the left: the right of a screen is where its verdicts and its buttons are.
  */
 export function Toasts({ entries, ready }: { entries: readonly AuditEntry[]; ready: boolean }) {
   const [shown, setShown] = useState<readonly AuditEntry[]>([]);
@@ -53,51 +54,41 @@ export function Toasts({ entries, ready }: { entries: readonly AuditEntry[]; rea
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed right-4 bottom-4 z-40 flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2 sm:right-6 sm:bottom-6"
+      className="pointer-events-none fixed bottom-4 left-4 z-40 flex w-[min(22rem,calc(100vw-2rem))] flex-col gap-2 sm:bottom-6 sm:left-6"
     >
       {shown.map((entry) => {
-        const allowed = entry.decision === "ALLOW";
-        const held = entry.reason === "HumanConsentRequired";
+        // A hold that has only just been made is still the principal's to answer.
+        const reading = read(entry, true);
+        const allowed = reading.outcome === "paid";
+        const asked = reading.outcome === "asked";
         return (
           <div
             key={entry.seq}
             className={cx(
-              "lit flex animate-toast items-center gap-3 rounded-2xl border bg-ink-850/95 p-3.5 backdrop-blur-xl",
-              allowed
-                ? "border-emerald-400/25"
-                : held
-                  ? "border-amber-400/40"
-                  : "border-red-500/40",
+              "animate-toast rounded-xs border bg-panel px-4 py-3.5",
+              allowed ? "border-rule" : asked ? "border-brass" : "border-ivory",
             )}
           >
-            <span
-              className={cx(
-                "grid size-9 shrink-0 place-items-center rounded-xl",
-                allowed
-                  ? "bg-emerald-400/10 text-emerald-300"
-                  : held
-                    ? "bg-amber-400/15 text-amber-300"
-                    : "bg-red-600 text-white",
-              )}
-            >
-              {allowed ? (
-                <Check aria-hidden="true" className="size-4" />
-              ) : held ? (
-                <Hand aria-hidden="true" className="size-4" />
-              ) : (
-                <ShieldX aria-hidden="true" className="size-4" />
-              )}
-            </span>
-            <span className="min-w-0">
-              <span className="block font-semibold text-ink-50 text-sm">
-                {allowed ? "Paid" : held ? "Held" : "Refused"}{" "}
+            <div className="flex items-center justify-between gap-4">
+              <span
+                className={cx(
+                  "font-cond font-semibold text-[26px] uppercase leading-none",
+                  allowed ? "text-steel" : asked ? "text-brass" : "text-ivory",
+                )}
+              >
+                {allowed ? "Paid" : asked ? "Held" : "Bolt held"} ·{" "}
                 <span className="tabular-nums">{euros(entry.amount)}</span>
               </span>
-              <span className="block truncate text-ink-300 text-xs">
-                {allowed ? "Within the allowance" : reasonFor(entry.reason)}
+              <Dots turned={reading.turned} waiting={reading.waiting} />
+            </div>
+            <div className="mt-1.5 flex items-baseline justify-between gap-4 text-[14px] text-steel">
+              <span className="min-w-0 truncate">
+                {allowed ? "Within the allowance" : reading.detail}
               </span>
-            </span>
-            <span className="ml-auto font-mono text-[11px] text-ink-400">#{entry.seq}</span>
+              <span className="caps shrink-0 text-[13px] text-dim tracking-[0.06em]">
+                <Seq value={entry.seq} />
+              </span>
+            </div>
           </div>
         );
       })}
