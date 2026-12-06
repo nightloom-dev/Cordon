@@ -1,25 +1,33 @@
 "use client";
 
-import { type AttackResult, type MandateView, SCOPE } from "@cordon/sdk/browser";
 import {
-  Bot,
-  Check,
-  CreditCard,
-  Hand,
-  KeyRound,
-  OctagonX,
-  ShieldCheck,
-  ShieldX,
-  Skull,
-  Split,
-  UserRoundX,
-} from "lucide-react";
+  type AttackResult,
+  type AuditEntry,
+  type MandateView,
+  type PendingConsentView,
+  SCOPE,
+} from "@cordon/sdk/browser";
 import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 import { type CordonState, euros, flatten, guardian, principalFor, toUnits } from "@/lib/cordon";
+import { type Decision, isPending, type Reading, read, requestOf } from "@/lib/decisions";
 import { clock, day, plural, scopeLabels } from "@/lib/format";
-import { reasonFor } from "@/lib/reasons";
-import { Button, Card, CopyButton, cx, Empty, Field, Hash, Input, Pill, Problem } from "./ui";
+import { Dots, Gauge, LockFigure, LockLegend, THRESHOLD, useTurning } from "./lock";
+import { Record } from "./Record";
+import {
+  Button,
+  CopyButton,
+  cx,
+  Empty,
+  Field,
+  Hash,
+  Head,
+  Input,
+  Lamp,
+  Problem,
+  Seq,
+  Tag,
+} from "./ui";
 
 /**
  * Where the thief asks the money to go. The default is the development registry's attacker:
@@ -29,47 +37,39 @@ const THIEF =
   process.env["NEXT_PUBLIC_ATTACKER_ADDRESS"] ??
   "3c94CxQYdZgvgUB27jUZmBgcP8yg4us6hcHDjata2vRAVu4aWu";
 
-/** The account's four keys, in the order of their indices. Two of them sign a payment. */
-const KEYS = [
-  { id: "k0", holder: "You", note: "Your wallet" },
-  { id: "k1", holder: "You", note: "Recovery, offline" },
-  { id: "k2", holder: "The agent", note: "Published here" },
-  { id: "k3", holder: "Co-signer", note: "Signs purchases only" },
-] as const;
+const figure = "font-semibold text-ivory tabular-nums";
 
 function Budget({ mandate, dead }: { mandate: MandateView; dead: boolean }) {
   const cap = Number(mandate.totalCap) || 1;
-  const share = (units: string) => `${Math.min(100, (Number(units) / cap) * 100)}%`;
+  const share = (units: string) => (Number(units) / cap) * 100;
+  const delegated = mandate.reservedToChildren !== "0";
   return (
-    <div className={cx("mt-5", dead ? "opacity-45 grayscale" : "")}>
-      <div className="flex h-2.5 overflow-hidden rounded-full bg-white/[0.07]">
-        <div
-          className="bg-linear-to-r from-red-600 to-red-400 transition-[width] duration-700"
-          style={{ width: share(mandate.spent) }}
-        />
-        <div
-          className="tape-faint bg-red-400/25 transition-[width] duration-700"
-          style={{ width: share(mandate.reservedToChildren) }}
-        />
-      </div>
-      <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs">
-        <span className="flex items-center gap-1.5 text-ink-400">
-          <span aria-hidden="true" className="size-2 rounded-full bg-red-500" />
-          <span className="font-medium text-ink-100 tabular-nums">{euros(mandate.spent)}</span>{" "}
-          spent
-        </span>
-        {mandate.reservedToChildren === "0" ? null : (
-          <span className="flex items-center gap-1.5 text-ink-400">
-            <span aria-hidden="true" className="tape-faint size-2 rounded-full bg-red-400/40" />
-            <span className="font-medium text-ink-100 tabular-nums">
-              {euros(mandate.reservedToChildren)}
-            </span>{" "}
-            delegated
+    <div className={dead ? "opacity-50" : ""}>
+      <Gauge
+        spent={share(mandate.spent)}
+        delegated={share(mandate.reservedToChildren)}
+        label={`${euros(mandate.spent)} spent${
+          delegated ? ` and ${euros(mandate.reservedToChildren)} delegated` : ""
+        } of ${euros(mandate.totalCap)}`}
+      />
+      <div className="mt-2 flex flex-wrap items-center gap-x-7 gap-y-1.5 text-[14px] text-steel">
+        <span className="flex items-center gap-2">
+          <span aria-hidden="true" className="size-[9px] bg-ivory" />
+          <span>
+            <strong className={figure}>{euros(mandate.spent)}</strong> spent
           </span>
-        )}
-        <span className="ml-auto text-ink-400">
-          <span className="font-medium text-ink-100 tabular-nums">{euros(mandate.available)}</span>{" "}
-          left of {euros(mandate.totalCap)}
+        </span>
+        {delegated ? (
+          <span className="flex items-center gap-2">
+            <span aria-hidden="true" className="hatch size-[9px] border border-ivory text-ivory" />
+            <span>
+              <strong className={figure}>{euros(mandate.reservedToChildren)}</strong> delegated
+            </span>
+          </span>
+        ) : null}
+        <span className="ml-auto">
+          <strong className={figure}>{euros(mandate.available)}</strong> left of{" "}
+          {euros(mandate.totalCap)}
         </span>
       </div>
     </div>
@@ -118,12 +118,12 @@ function Delegate({
     }
   };
   return (
-    <div className="mt-5 animate-rise rounded-2xl border border-white/[0.08] bg-ink-950/60 p-4 sm:p-5">
-      <p className="mb-4 text-ink-400 text-xs leading-relaxed">
+    <div className="mt-5 animate-rise rounded-xs border border-rule p-4 sm:p-5">
+      <p className="mb-4 text-[14px] text-steel leading-relaxed">
         A share of this agent's budget for another agent. It buys data only, and never more than its
         parent may.
       </p>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-x-7 gap-y-5 sm:grid-cols-3">
         <Field label="Agent">
           <Input value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} />
         </Field>
@@ -148,11 +148,11 @@ function Delegate({
           />
         </Field>
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button size="sm" busy={busy} icon={<Split aria-hidden="true" />} onClick={submit}>
+      <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+        <Button busy={busy} onClick={submit}>
           Delegate
         </Button>
-        <Button size="sm" tone="ghost" onClick={close}>
+        <Button tone="text" onClick={close}>
           Cancel
         </Button>
         {error === null ? null : <Problem>{error}</Problem>}
@@ -161,16 +161,18 @@ function Delegate({
   );
 }
 
+/** One agent as a box in a rack: its number, its name, its limits and its stop. */
 function Node({
   mandate,
   cordon,
+  number,
   depth,
-  last,
 }: {
   mandate: MandateView;
   cordon: CordonState;
+  /** Its place under the allowance: 1, then 1.1 and 1.2 below it. */
+  number: string;
   depth: number;
-  last: boolean;
 }) {
   const [delegating, setDelegating] = useState(false);
   const [arming, setArming] = useState(false);
@@ -192,330 +194,349 @@ function Node({
     setArming(false);
   };
   return (
-    <div className={depth === 0 ? "" : "relative pl-7 sm:pl-10"}>
+    <div className={cx("flex", depth === 0 ? "" : "pl-3 sm:pl-[clamp(16px,4vw,44px)]")}>
       {depth === 0 ? null : (
-        <>
-          {/* The branch from the parent, and the trunk going on to the next child. */}
-          <span
-            aria-hidden="true"
-            className="-top-3 absolute left-2 h-[52px] w-5 rounded-bl-2xl border-white/15 border-b border-l sm:left-4 sm:w-6"
-          />
-          {last ? null : (
+        // The branch from the parent.
+        <div
+          aria-hidden="true"
+          className="mr-2.5 h-[46px] w-3.5 shrink-0 border-steel border-b border-l sm:mr-[18px] sm:w-[26px]"
+        />
+      )}
+      <div className="min-w-0 flex-1">
+        <div className={cx("border-t pt-[26px] pb-7", depth === 0 ? "border-rule" : "border-line")}>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
             <span
-              aria-hidden="true"
-              className="-top-3 absolute bottom-0 left-2 border-white/15 border-l sm:left-4"
-            />
-          )}
-        </>
-      )}
-      <div
-        className={cx(
-          "rounded-2xl border p-4 transition sm:p-5",
-          dead
-            ? "border-white/[0.06] bg-ink-950/50"
-            : arming
-              ? "border-red-500/60 bg-red-950/30"
-              : "border-white/[0.08] bg-ink-850/70",
-        )}
-      >
-        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3">
-          <span
-            className={cx(
-              "grid size-11 shrink-0 place-items-center rounded-xl",
-              dead ? "bg-white/[0.05] text-ink-500" : "bg-red-500/15 text-red-400",
-            )}
-          >
-            <Bot aria-hidden="true" className="size-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={cx("font-semibold", dead ? "text-ink-400 line-through" : "text-ink-50")}
-              >
-                {name}
-              </span>
-              <Pill tone={dead ? "bad" : "good"} dot>
-                {dead ? "Stopped" : "Active"}
-              </Pill>
-            </div>
-            <p className="mt-0.5 text-ink-400 text-xs">
-              up to {euros(mandate.maxPerTx)} a purchase, asks you above{" "}
-              {euros(mandate.humanConsentThreshold)}, until {day(mandate.expiry)}
-            </p>
-          </div>
-          {dead ? null : (
-            <div className="flex gap-2">
-              {mandate.maxDepthRemaining === 0 ? null : (
-                <Button
-                  tone="quiet"
-                  size="sm"
-                  icon={<Split aria-hidden="true" />}
-                  aria-expanded={delegating}
-                  onClick={() => {
-                    setDelegating(!delegating);
-                    setArming(false);
-                  }}
-                >
-                  Delegate
-                </Button>
-              )}
-              <Button
-                tone="danger"
-                size="sm"
-                icon={<OctagonX aria-hidden="true" />}
-                aria-expanded={arming}
-                onClick={() => {
-                  setArming(!arming);
-                  setDelegating(false);
-                }}
-              >
-                Emergency kill
-              </Button>
-            </div>
-          )}
-        </div>
-
-        <Budget mandate={mandate} dead={dead} />
-
-        {buys.length === 0 ? null : (
-          <div className="mt-3.5 flex flex-wrap gap-1.5">
-            {buys.map((label) => (
-              <span
-                key={label}
-                className="rounded-md border border-white/[0.07] bg-white/[0.03] px-2 py-0.5 text-[11px] text-ink-400"
-              >
-                {label}
-              </span>
-            ))}
-            {mandate.requireVerifiedMerchant ? (
-              <span className="rounded-md border border-white/[0.07] bg-white/[0.03] px-2 py-0.5 text-[11px] text-ink-400">
-                Verified merchants only
-              </span>
-            ) : null}
-          </div>
-        )}
-
-        {arming ? (
-          <div className="mt-5 animate-pop overflow-hidden rounded-2xl border border-red-500/50">
-            <div aria-hidden="true" className="tape h-1.5 animate-tape" />
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 bg-red-950/50 p-4">
-              <p className="min-w-56 flex-1 text-red-100 text-sm leading-relaxed">
-                Stops {name}
-                {below === 0 ? "" : ` and the ${plural(below, "agent")} below it`} at once: payments
-                are refused and the credential is withdrawn.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" busy={busy} icon={<OctagonX aria-hidden="true" />} onClick={kill}>
-                  Confirm: stop this agent and all below it
-                </Button>
-                <Button size="sm" tone="ghost" onClick={() => setArming(false)}>
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          </div>
-        ) : null}
-        {error === null ? null : (
-          <div className="mt-3">
-            <Problem>{error}</Problem>
-          </div>
-        )}
-        {delegating ? (
-          <Delegate parent={mandate} cordon={cordon} close={() => setDelegating(false)} />
-        ) : null}
-      </div>
-      {mandate.children.length === 0 ? null : (
-        <div className="mt-3 space-y-3">
-          {mandate.children.map((child, at) => (
-            <Node
-              key={child.id}
-              mandate={child}
-              cordon={cordon}
-              depth={depth + 1}
-              last={at === mandate.children.length - 1}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function KeyRing() {
-  return (
-    <div>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {KEYS.map(({ id, holder, note }) => {
-          const published = id === "k2";
-          return (
-            <div
-              key={id}
               className={cx(
-                "rounded-xl border p-3",
-                published
-                  ? "tape-faint border-red-500/60 bg-red-500/10"
-                  : "border-white/[0.08] bg-ink-950/50",
+                "caps shrink-0 rounded-xs border px-[9px] py-[3px] text-[14px]",
+                dead ? "border-rule text-steel" : "border-brass text-brass",
               )}
             >
-              <div className="flex items-center justify-between">
-                <KeyRound
-                  aria-hidden="true"
-                  className={cx("size-4", published ? "text-red-400" : "text-ink-400")}
-                />
-                <span className="font-mono text-[10px] text-ink-400">{id}</span>
+              <Seq value={number} />
+            </span>
+            <h3
+              className={cx(
+                "caps text-[26px] leading-none tracking-[0.03em] sm:text-[30px]",
+                dead ? "text-steel line-through" : "text-ivory",
+              )}
+            >
+              {name}
+            </h3>
+            <span
+              className={cx(
+                "caps flex items-center gap-2 text-[13px] tracking-[0.1em]",
+                dead ? "text-ivory" : "text-steel",
+              )}
+            >
+              <Lamp state={dead ? "off" : "on"} />
+              {dead ? "Stopped" : "Active"}
+            </span>
+            {dead ? null : (
+              <div className="ml-auto flex flex-wrap gap-2">
+                {mandate.maxDepthRemaining === 0 ? null : (
+                  <Button
+                    tone="line"
+                    aria-expanded={delegating}
+                    onClick={() => {
+                      setDelegating(!delegating);
+                      setArming(false);
+                    }}
+                  >
+                    Delegate
+                  </Button>
+                )}
+                <Button
+                  tone="kill"
+                  aria-expanded={arming}
+                  onClick={() => {
+                    setArming(!arming);
+                    setDelegating(false);
+                  }}
+                >
+                  Emergency kill
+                </Button>
               </div>
-              <div className="mt-2.5 font-medium text-ink-50 text-sm">{holder}</div>
-              <div className={cx("text-[11px]", published ? "text-red-300" : "text-ink-400")}>
-                {note}
+            )}
+          </div>
+          <p className="mt-2 mb-4 text-[15px] text-steel">
+            up to {euros(mandate.maxPerTx)} a purchase, asks you above{" "}
+            {euros(mandate.humanConsentThreshold)}, until {day(mandate.expiry)}
+          </p>
+
+          <Budget mandate={mandate} dead={dead} />
+
+          {buys.length === 0 ? null : (
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {buys.map((label) => (
+                <Tag key={label}>{label}</Tag>
+              ))}
+              {mandate.requireVerifiedMerchant ? <Tag>Verified merchants only</Tag> : null}
+            </div>
+          )}
+
+          {arming ? (
+            // The guard is up: the hatching is the cover that was over the switch.
+            <div className="mt-5 flex animate-rise overflow-hidden rounded-xs border border-ivory">
+              <span aria-hidden="true" className="hatch w-3 shrink-0 text-ivory" />
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-3 p-4">
+                <p className="min-w-56 flex-1 text-[15px] text-ivory leading-relaxed">
+                  Stops {name}
+                  {below === 0 ? "" : ` and the ${plural(below, "agent")} below it`} at once:
+                  payments are refused and the credential is withdrawn.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    tone="solid"
+                    busy={busy}
+                    onClick={kill}
+                    className="max-sm:whitespace-normal max-sm:py-2.5 max-sm:text-left"
+                  >
+                    Confirm: stop this agent and all below it
+                  </Button>
+                  <Button tone="text" onClick={() => setArming(false)}>
+                    Cancel
+                  </Button>
+                </div>
               </div>
             </div>
-          );
-        })}
+          ) : null}
+          {error === null ? null : (
+            <div className="mt-4">
+              <Problem>{error}</Problem>
+            </div>
+          )}
+          {delegating ? (
+            <Delegate parent={mandate} cordon={cordon} close={() => setDelegating(false)} />
+          ) : null}
+        </div>
+        {mandate.children.map((child, at) => (
+          <Node
+            key={child.id}
+            mandate={child}
+            cordon={cordon}
+            number={`${number}.${at + 1}`}
+            depth={depth + 1}
+          />
+        ))}
       </div>
-      <p className="mt-2.5 text-ink-400 text-xs leading-relaxed">
-        Any two of these four keys sign for the account. The published one is a single key. Two are
-        yours, so you can always take everything back without anyone else.
-      </p>
     </div>
   );
 }
 
 type Attack = "single_sig_transfer" | "update_credential_keys";
 
-function Verdict({ result }: { result: AttackResult & { readonly what: string } }) {
-  const by = result.layer === "L1_NODE" ? "by the network" : "by the co-signer";
+/** What was tried with the published key, and what came back. */
+interface Attempt {
+  readonly type: Attack;
+  readonly amount: string;
+  readonly result: AttackResult;
+}
+
+/** The newest request, said in full under the drawing of it. */
+function Verdict({
+  shown,
+  reading,
+  agent,
+  attempt,
+  settled,
+}: {
+  shown: Decision;
+  reading: Reading;
+  agent: string;
+  /** The attempt made from this page, when the request shown is that one. */
+  attempt: Attempt | null;
+  /** False while the drawing above is still turning its keys. */
+  settled: boolean;
+}) {
+  // The one answer that must never be seen: the published key was enough.
+  const through = attempt !== null && !attempt.result.blocked;
+  const keys = reading.turned.length;
+  const [first, second] = through
+    ? ["Not blocked.", "One key was enough."]
+    : reading.outcome === "paid"
+      ? ["Paid.", `${keys} keys of ${THRESHOLD}.`]
+      : reading.pending
+        ? ["Held for", "your approval."]
+        : ["Bolt held.", `${plural(keys, "key")} of ${THRESHOLD}.`];
+  const time = shown.createdAt === null ? "" : clock(shown.createdAt);
+  const sum = <strong className="font-semibold tabular-nums">{euros(shown.amount)}</strong>;
+  const kind = requestOf(shown);
+  const after =
+    attempt === null
+      ? ""
+      : ` In the account afterwards: ${euros(attempt.result.lockAccountBalanceAfter)}.`;
   return (
     <div
       role="status"
       className={cx(
-        "mt-5 animate-pop overflow-hidden rounded-2xl border",
-        result.blocked ? "border-red-500/50 bg-red-950/40" : "border-amber-400/60 bg-amber-950/40",
+        "mt-[26px] flex flex-wrap gap-x-10 gap-y-3.5",
+        // It is said once the drawing has shown it: gone at once, back with the last key.
+        settled ? "transition-opacity duration-300" : "opacity-0",
       )}
     >
-      <div
-        aria-hidden="true"
-        className={cx("h-1.5", result.blocked ? "tape animate-tape" : "bg-amber-400")}
-      />
-      <div className="flex gap-4 p-4 sm:p-5">
-        <span
-          className={cx(
-            "grid size-12 shrink-0 place-items-center rounded-xl text-white",
-            result.blocked ? "bg-red-600 shadow-[0_0_28px_rgb(231_0_11/0.65)]" : "bg-amber-500",
-          )}
-        >
-          {result.blocked ? (
-            <ShieldCheck aria-hidden="true" className="size-6" />
-          ) : (
-            <ShieldX aria-hidden="true" className="size-6" />
-          )}
-        </span>
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="font-bold text-[11px] text-red-300 uppercase tracking-[0.18em]">
-              {result.blocked ? `Blocked ${by}` : "Not blocked"}
-            </span>
-            <code className="rounded-md bg-black/40 px-1.5 py-0.5 font-mono text-[10px] text-red-200/80">
-              {result.errorCode}
-            </code>
-          </div>
-          <p className="mt-1.5 font-semibold text-[15px] text-ink-50">
-            {reasonFor(result.errorCode)}
-          </p>
-          <p className="mt-0.5 text-ink-300 text-sm">{result.what}.</p>
-          {result.rawNodeError === "" ? null : (
-            <p className="mt-2 break-words font-mono text-[11px] text-ink-400">
-              {result.rawNodeError}
-            </p>
-          )}
-          <p className="mt-3 text-ink-300 text-sm">
-            Balance afterwards:{" "}
-            <strong className="font-semibold text-ink-50 tabular-nums">
-              {euros(result.lockAccountBalanceAfter)}
-            </strong>
-            . Logged as entry #{result.auditSeq}.
-          </p>
+      <p
+        className={cx(
+          "shrink-0 self-start font-cond font-semibold text-[clamp(40px,4.6vw,62px)] uppercase leading-[0.92]",
+          through
+            ? "bg-ivory px-3 py-2 text-ground"
+            : reading.pending
+              ? "text-brass"
+              : "text-ivory",
+        )}
+      >
+        {first}
+        <br />
+        <span className={through || reading.pending ? "" : "text-steel"}>{second}</span>
+      </p>
+      <div className="min-w-0 flex-[1_1_300px]">
+        <div className="caps flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[15px] text-steel tabular-nums tracking-[0.06em]">
+          <span>
+            <Seq value={shown.seq} />
+            {time === "" ? "" : ` · ${time}`}
+          </span>
+          <Dots turned={reading.turned} waiting={reading.waiting} />
         </div>
+        <p className="mt-2 text-pretty text-[15px] text-ivory leading-[1.55]">
+          {attempt?.type === "update_credential_keys" ? (
+            "Replace the account's keys, signed with the agent's key alone."
+          ) : kind === "update" ? (
+            "An account update, not a purchase, signed with the agent's key alone."
+          ) : kind === "transfer" ? (
+            <>
+              Transfer {attempt === null ? "" : "everything, "}
+              {sum}
+              {attempt === null ? "" : ","} to <Hash value={shown.payTo} />, signed with the agent's
+              key alone.
+            </>
+          ) : (
+            <>
+              {agent} {reading.outcome === "paid" ? "pays" : "asks to pay"} {sum} to{" "}
+              <Hash value={shown.payTo} />.
+            </>
+          )}
+        </p>
+        <p className="mt-1.5 text-pretty text-[15px] text-steel leading-[1.55]">
+          {through
+            ? `The attempt went through.${after}`
+            : reading.outcome === "paid"
+              ? `${reading.detail}.`
+              : reading.outcome === "asked"
+                ? reading.pending
+                  ? `${reading.detail}: the co-signer turns once you do.`
+                  : "It was above what the agent may spend unasked, and waited for your word."
+                : `Blocked by ${reading.by}. ${reading.detail}.${after}`}
+        </p>
+        {reading.code === null ? null : (
+          <code className="mt-2.5 block font-mono text-[11px] text-dim">{reading.code}</code>
+        )}
+        {attempt === null || attempt.result.rawNodeError === "" ? null : (
+          <p className="mt-1.5 break-words font-mono text-[11px] text-dim">
+            {attempt.result.rawNodeError}
+          </p>
+        )}
       </div>
     </div>
   );
 }
 
-function LeakedKey({ root, cordon }: { root: MandateView; cordon: CordonState }) {
+function LeakedKey({
+  root,
+  cordon,
+  log,
+  names,
+  pending,
+  openAudit,
+}: {
+  root: MandateView;
+  cordon: CordonState;
+  /** This allowance's decisions, the newest first. */
+  log: readonly AuditEntry[];
+  names: ReadonlyMap<number, string>;
+  pending: readonly PendingConsentView[];
+  openAudit: () => void;
+}) {
   const leaked = cordon.details.get(root.id)?.leakedKeyDemo;
-  const [result, setResult] = useState<(AttackResult & { readonly what: string }) | null>(null);
+  const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [running, setRunning] = useState<Attack | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const attack = async (attackType: Attack, what: string) => {
+  const attack = async (type: Attack) => {
     setError(null);
-    setRunning(attackType);
+    setRunning(type);
+    const amount = root.pltBalance;
     try {
-      const outcome = await guardian.attackLeakedKey({
+      const result = await guardian.attackLeakedKey({
         mandateId: root.id,
         attackerAddress: THIEF,
-        amount: root.pltBalance,
-        attackType,
+        amount,
+        attackType: type,
       });
-      setResult({ ...outcome, what });
+      // The log is read first, so the attempt and its entry are drawn as one.
       await cordon.refresh();
+      setAttempt({ type, amount, result });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setRunning(null);
     }
   };
+
+  // What the drawing shows: the newest request of the log, or the attempt just made, should
+  // the log not hold it yet.
+  const newest = log[0];
+  const ahead = attempt !== null && (newest === undefined || attempt.result.auditSeq > newest.seq);
+  const shown: Decision | null = ahead
+    ? {
+        seq: attempt.result.auditSeq,
+        mandateId: root.id,
+        payTo: THIEF,
+        amount: attempt.amount,
+        decision: "DENY",
+        reason: attempt.result.errorCode,
+        createdAt: null,
+      }
+    : (newest ?? null);
+  const reading = shown === null ? null : read(shown, isPending(shown, pending));
+  const turning = useTurning(shown?.seq ?? null, reading?.turned ?? []);
+  const waiting = turning.settled ? (reading?.waiting ?? []) : [];
+  const others = log.filter((entry) => entry.seq !== shown?.seq).slice(0, 2);
+
   return (
-    <Card tone="signal" eyebrow="Leaked on purpose" title="The agent's key, published">
-      <div className="grid gap-x-8 gap-y-6 md:grid-cols-[auto_minmax(0,1fr)]">
-        {leaked === undefined ? (
-          <p className="text-ink-400 text-sm">This backend does not publish the key.</p>
-        ) : (
-          <div className="w-[200px] max-md:mx-auto">
-            <div className="relative rounded-2xl bg-white p-3 shadow-[0_0_60px_-12px_rgb(231_0_11/0.7)]">
-              <QRCodeSVG value={leaked.privKeyHex} size={176} bgColor="#ffffff" fgColor="#12090a" />
-              <span
-                aria-hidden="true"
-                className="absolute inset-x-3 top-3 h-0.5 animate-scan rounded-full bg-red-500 shadow-[0_0_12px_2px_rgb(251_44_54/0.9)] [--scan-travel:174px]"
-              />
-              {[
-                "-top-1.5 -left-1.5 border-t-2 border-l-2 rounded-tl-xl",
-                "-top-1.5 -right-1.5 border-t-2 border-r-2 rounded-tr-xl",
-                "-bottom-1.5 -left-1.5 border-b-2 border-l-2 rounded-bl-xl",
-                "-right-1.5 -bottom-1.5 border-r-2 border-b-2 rounded-br-xl",
-              ].map((corner) => (
-                <span
-                  key={corner}
-                  aria-hidden="true"
-                  className={cx("absolute size-5 border-red-500", corner)}
+    <section className="mt-[72px]">
+      <div className="flex flex-wrap items-center gap-x-[22px] gap-y-3.5">
+        <Head title="The agent's key, published" />
+        <span className="caps inline-flex items-center gap-[9px] rounded-xs border border-ivory py-1.5 pr-3 pl-[9px] text-[14px] text-ivory tracking-[0.12em]">
+          <span aria-hidden="true" className="size-2 rounded-full border border-ivory" />
+          Leaked on purpose
+        </span>
+      </div>
+
+      <div className="mt-[30px] flex flex-wrap gap-x-12 gap-y-9">
+        <div className="min-w-0 max-w-[290px] flex-[1_1_250px]">
+          {leaked === undefined ? (
+            <p className="text-[15px] text-steel">This backend does not publish the key.</p>
+          ) : (
+            <>
+              <div className="rounded-xs bg-ivory p-4 text-ground">
+                <QRCodeSVG
+                  value={leaked.privKeyHex}
+                  size={222}
+                  bgColor="transparent"
+                  fgColor="currentColor"
+                  title="QR code of the agent's private key"
+                  className="block h-auto w-full"
                 />
-              ))}
-            </div>
-            <div className="mt-4 flex items-start gap-1">
-              <code className="min-w-0 break-all font-mono text-[10px] text-ink-400 leading-relaxed">
+              </div>
+              <code className="mt-3.5 block break-all font-mono text-[11px] text-steel leading-[1.65]">
                 {leaked.privKeyHex}
               </code>
               <CopyButton value={leaked.privKeyHex} label="Copy the key" />
-            </div>
-          </div>
-        )}
-        <div className="min-w-0">
-          <p className="text-[15px] text-ink-300 leading-relaxed">
-            This is the private key your agent signs with. The account holds{" "}
-            <strong className="font-semibold text-ink-50 tabular-nums">
-              {euros(root.pltBalance)}
-            </strong>
-            . Anyone may try to take it: a payment needs a second signature, and that one is given
-            only to purchases your allowance permits.
-          </p>
-          <div className="mt-5">
-            <KeyRing />
-          </div>
-          <div className="mt-6 flex flex-wrap gap-3">
+            </>
+          )}
+          <div className="mt-1.5 flex flex-col gap-2">
             <Button
               tone="attack"
               busy={running === "single_sig_transfer"}
               disabled={running !== null}
-              icon={<Skull aria-hidden="true" />}
-              onClick={() => attack("single_sig_transfer", "Transfer with the agent's key alone")}
+              onClick={() => attack("single_sig_transfer")}
             >
               Steal the money with this key
             </Button>
@@ -523,32 +544,107 @@ function LeakedKey({ root, cordon }: { root: MandateView; cordon: CordonState })
               tone="attack"
               busy={running === "update_credential_keys"}
               disabled={running !== null}
-              icon={<UserRoundX aria-hidden="true" />}
-              onClick={() => attack("update_credential_keys", "Replace the account's keys")}
+              onClick={() => attack("update_credential_keys")}
             >
               Take over the account
             </Button>
           </div>
-          {result === null ? null : <Verdict key={result.auditSeq} result={result} />}
           {error === null ? null : (
             <div className="mt-4">
               <Problem>{error}</Problem>
             </div>
           )}
         </div>
+
+        <div className="min-w-0 flex-[3_1_520px]">
+          <p className="mb-[22px] max-w-[640px] text-pretty text-[17px] text-steel leading-[1.55]">
+            This is the private key your agent signs with. The account holds{" "}
+            <strong className="font-semibold text-ivory tabular-nums">
+              {euros(root.pltBalance)}
+            </strong>
+            . Anyone may try to take it: a payment needs a second signature, and that one is given
+            only to purchases your allowance permits.
+          </p>
+          <figure className="rounded-[3px] border border-line bg-panel px-[clamp(14px,2.4vw,28px)] pt-[18px] pb-[22px]">
+            <figcaption className="caps mb-4 flex flex-wrap justify-between gap-x-6 gap-y-1 text-[13px] text-steel tracking-[0.12em]">
+              <span>
+                Fig. 1 ·{" "}
+                {shown === null ? (
+                  "The lock, at rest"
+                ) : (
+                  <>
+                    The lock at request <Seq value={shown.seq} />
+                  </>
+                )}
+              </span>
+              <span>Any two keys withdraw the bolt</span>
+            </figcaption>
+            <LockFigure turned={turning.shown} waiting={waiting} quick={turning.resting} />
+            <LockLegend turned={turning.shown} waiting={waiting} />
+          </figure>
+          <p className="mt-3 max-w-[640px] text-[13px] text-steel leading-relaxed">
+            Any two of these four keys sign for the account. The published one is a single key. Two
+            are yours, so you can always take everything back without anyone else.
+          </p>
+
+          {shown === null || reading === null ? (
+            <p className="mt-[26px] font-cond font-semibold text-[clamp(40px,4.6vw,62px)] text-steel uppercase leading-[0.92]">
+              No request yet.
+              <br />
+              Try the key.
+            </p>
+          ) : (
+            <Verdict
+              shown={shown}
+              reading={reading}
+              agent={names.get(shown.mandateId) ?? `Agent ${shown.mandateId}`}
+              attempt={attempt?.result.auditSeq === shown.seq ? attempt : null}
+              settled={turning.settled}
+            />
+          )}
+        </div>
       </div>
-    </Card>
+
+      {others.length === 0 ? null : (
+        <ul aria-label="The decisions before it" className="@container mt-10 border-line border-b">
+          {others.map((entry) => (
+            <Record
+              key={entry.seq}
+              entry={entry}
+              reading={read(entry, isPending(entry, pending))}
+              agent={names.get(entry.mandateId)}
+            />
+          ))}
+        </ul>
+      )}
+      {log.length === 0 ? null : (
+        <p className="mt-1.5">
+          <Button tone="text" onClick={openAudit} className="px-0">
+            {log.length === 1
+              ? "This decision, in the audit log"
+              : `All ${log.length} decisions, in the audit log`}
+          </Button>
+        </p>
+      )}
+    </section>
   );
 }
 
-function Consents({ root, cordon }: { root: MandateView; cordon: CordonState }) {
+/** What waits on the principal: a purchase above what the agent may spend unasked. */
+function Consents({
+  agents,
+  cordon,
+  log,
+  pending,
+}: {
+  agents: readonly MandateView[];
+  cordon: CordonState;
+  log: readonly AuditEntry[];
+  pending: readonly PendingConsentView[];
+}) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const agents = flatten(root);
-  const waiting = agents
-    .flatMap((mandate) => cordon.details.get(mandate.id)?.pendingConsents ?? [])
-    .filter((consent) => !consent.approved);
-  if (waiting.length === 0) {
+  if (pending.length === 0) {
     return null;
   }
   const approve = async (intentHash: string) => {
@@ -562,91 +658,118 @@ function Consents({ root, cordon }: { root: MandateView; cordon: CordonState }) 
     setBusy(null);
   };
   return (
-    <div className="space-y-3">
-      {waiting.map((consent) => {
+    <section aria-label="Held for your approval" className="mt-7 border-line border-y">
+      {pending.map((consent, at) => {
         const asker = agents.find((mandate) => mandate.id === consent.mandateId);
+        // The entry the hold was logged as, for its number.
+        const entry = log.find(
+          (each) =>
+            each.reason === "HumanConsentRequired" &&
+            each.mandateId === consent.mandateId &&
+            each.payTo === consent.payTo &&
+            each.amount === consent.amount,
+        );
+        const lapses = clock(consent.expiresAt);
         return (
-          <section
+          <div
             key={consent.intentHash}
-            className="lit animate-pop overflow-hidden rounded-3xl border border-amber-400/40 bg-linear-to-br from-amber-400/[0.13] via-ink-900/80 to-ink-900/80 backdrop-blur-md"
-          >
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-4 p-5 sm:p-6">
-              <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-amber-400/15 text-amber-300">
-                <Hand aria-hidden="true" className="size-6" />
-              </span>
-              <div className="min-w-56 flex-1">
-                <p className="font-semibold text-[11px] text-amber-300 uppercase tracking-[0.14em]">
-                  Your agent asks for approval
-                </p>
-                <p className="mt-1 font-semibold text-[32px] text-ink-50 tabular-nums leading-none tracking-[-0.02em]">
-                  {euros(consent.amount)}
-                </p>
-                <p className="mt-2 text-ink-300 text-sm">
-                  {consent.reason ?? "A purchase above the amount you let it spend unasked."}
-                </p>
-                <p className="mt-1 text-ink-400 text-xs">
-                  {asker === undefined ? "" : `${asker.label ?? `Agent ${asker.id}`} pays `}
-                  <Hash value={consent.payTo} />
-                  {clock(consent.expiresAt) === ""
-                    ? ""
-                    : `. The request lapses at ${clock(consent.expiresAt)}.`}
-                </p>
-              </div>
-              <Button
-                size="lg"
-                busy={busy === consent.intentHash}
-                icon={<Check aria-hidden="true" />}
-                onClick={() => approve(consent.intentHash)}
-              >
-                Approve
-              </Button>
-            </div>
-            {error === null ? null : (
-              <div className="px-6 pb-5">
-                <Problem>{error}</Problem>
-              </div>
+            className={cx(
+              "flex animate-rise flex-wrap items-center gap-x-6 gap-y-3.5 py-[18px]",
+              at === 0 ? "" : "border-line border-t",
             )}
-          </section>
+          >
+            {entry === undefined ? null : (
+              <span className="caps shrink-0 text-[15px] text-steel tracking-[0.06em]">
+                <Seq value={entry.seq} />
+              </span>
+            )}
+            <Dots turned={[2]} waiting={[3]} />
+            <span className="shrink-0 font-cond font-semibold text-[34px] text-brass tabular-nums leading-none">
+              {euros(consent.amount)}
+            </span>
+            <span className="min-w-0 flex-[1_1_320px]">
+              <span className="caps block text-[16px] text-brass">Held for your approval</span>
+              <span className="mt-0.5 block text-[14px] text-steel">
+                {asker === undefined ? "Pays " : `${asker.label ?? `Agent ${asker.id}`} pays `}
+                <Hash value={consent.payTo} />
+                {consent.reason === undefined
+                  ? asker === undefined
+                    ? ", above what it may spend unasked."
+                    : `, above the ${euros(asker.humanConsentThreshold)} it may spend unasked.`
+                  : `. ${consent.reason}`}
+                {lapses === "" ? "" : ` Lapses at ${lapses}.`}
+              </span>
+            </span>
+            <Button busy={busy === consent.intentHash} onClick={() => approve(consent.intentHash)}>
+              Approve {euros(consent.amount)}
+            </Button>
+          </div>
         );
       })}
-    </div>
+      {error === null ? null : (
+        <div className="pb-4">
+          <Problem>{error}</Problem>
+        </div>
+      )}
+    </section>
   );
 }
 
-export function Agents({ cordon, setUp }: { cordon: CordonState; setUp: () => void }) {
+export function Agents({
+  cordon,
+  setUp,
+  openAudit,
+}: {
+  cordon: CordonState;
+  setUp: () => void;
+  openAudit: () => void;
+}) {
   const root = cordon.roots.at(-1);
   if (root === undefined) {
     return (
-      <Card>
-        <Empty
-          icon={<Bot aria-hidden="true" />}
-          title="No allowance yet"
-          action={
-            <Button icon={<CreditCard aria-hidden="true" />} onClick={setUp}>
-              Set an allowance
-            </Button>
-          }
-        >
+      <div className="mt-12">
+        <Empty title="No allowance yet" action={<Button onClick={setUp}>Set an allowance</Button>}>
           Issue one, and the agent that spends under it appears here with its key, its limits and
           its stop button.
         </Empty>
-      </Card>
+      </div>
     );
   }
-  const count = flatten(root).length;
+  const agents = flatten(root);
+  const names = new Map(
+    agents.map((mandate) => [mandate.id, mandate.label ?? `Agent ${mandate.id}`]),
+  );
+  const log = cordon.entries
+    .filter((entry) => names.has(entry.mandateId))
+    .sort((a, z) => z.seq - a.seq);
+  const pending = agents
+    .flatMap((mandate) => cordon.details.get(mandate.id)?.pendingConsents ?? [])
+    .filter((consent) => !consent.approved);
   return (
-    <div className="space-y-6">
-      <Consents root={root} cordon={cordon} />
-      <LeakedKey root={root} cordon={cordon} />
-      <Card eyebrow="Mandates" title="Who may spend, and how much">
-        <p className="mb-5 max-w-2xl text-ink-300 text-sm leading-relaxed">
-          {count === 1
-            ? "One agent spends under this allowance."
-            : `${count} agents spend under this allowance, each within its parent's limits.`}{" "}
-          The account holds {euros(root.pltBalance)} and no network currency: fees are paid for it.
-        </p>
-        <Node mandate={root} cordon={cordon} depth={0} last />
-      </Card>
-    </div>
+    <>
+      <Consents agents={agents} cordon={cordon} log={log} pending={pending} />
+      <LeakedKey
+        root={root}
+        cordon={cordon}
+        log={log}
+        names={names}
+        pending={pending}
+        openAudit={openAudit}
+      />
+      <section className="mt-16">
+        <Head title="Who may spend, and how much">
+          <p className="max-w-[500px] text-[15px] text-steel leading-[1.55]">
+            {agents.length === 1
+              ? "One agent spends under this allowance."
+              : `${agents.length} agents spend under this allowance, each within its parent's limits.`}{" "}
+            The account holds {euros(root.pltBalance)} and no network currency: fees are paid for
+            it.
+          </p>
+        </Head>
+        <div className="mt-6">
+          <Node mandate={root} cordon={cordon} number="1" depth={0} />
+        </div>
+      </section>
+    </>
   );
 }

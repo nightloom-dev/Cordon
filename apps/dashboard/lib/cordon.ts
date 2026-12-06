@@ -63,37 +63,50 @@ export function useCordon(): CordonState {
     error: null,
   });
   const [lastEvent, setLastEvent] = useState<GuardianEvent | null>(null);
-  const reading = useRef(false);
+  // The reading under way, and whether another was asked for while it ran.
+  const reading = useRef<Promise<void> | null>(null);
+  const again = useRef(false);
 
-  const refresh = useCallback(async () => {
-    if (reading.current) {
-      return;
+  const refresh = useCallback((): Promise<void> => {
+    // What is asked for during a reading is read once more after it: an event that arrives
+    // then is not lost, and whoever awaits this sees the state as it is after their call.
+    if (reading.current !== null) {
+      again.current = true;
+      return reading.current;
     }
-    reading.current = true;
-    try {
-      const [health, roots, audit] = await Promise.all([
-        guardian.health(),
-        guardian.mandates(),
-        guardian.audit({ limit: 100 }),
-      ]);
-      const all = roots.flatMap(flatten);
-      const details = await Promise.all(all.map((mandate) => guardian.mandate(mandate.id)));
-      setState({
-        health,
-        roots,
-        details: new Map(details.map((d) => [d.mandate.id, d])),
-        entries: audit.entries,
-        latestAnchor: audit.latestAnchor,
-        error: null,
-      });
-    } catch (error) {
-      setState((previous) => ({
-        ...previous,
-        error: error instanceof Error ? error.message : String(error),
-      }));
-    } finally {
-      reading.current = false;
-    }
+    const read = async () => {
+      try {
+        do {
+          again.current = false;
+          try {
+            const [health, roots, audit] = await Promise.all([
+              guardian.health(),
+              guardian.mandates(),
+              guardian.audit({ limit: 100 }),
+            ]);
+            const all = roots.flatMap(flatten);
+            const details = await Promise.all(all.map((mandate) => guardian.mandate(mandate.id)));
+            setState({
+              health,
+              roots,
+              details: new Map(details.map((d) => [d.mandate.id, d])),
+              entries: audit.entries,
+              latestAnchor: audit.latestAnchor,
+              error: null,
+            });
+          } catch (error) {
+            setState((previous) => ({
+              ...previous,
+              error: error instanceof Error ? error.message : String(error),
+            }));
+          }
+        } while (again.current);
+      } finally {
+        reading.current = null;
+      }
+    };
+    reading.current = read();
+    return reading.current;
   }, []);
 
   useEffect(() => {

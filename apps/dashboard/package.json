@@ -12,8 +12,6 @@
     "@concordium/browser-wallet-api-helpers": "^3.3.0",
     "@concordium/web-sdk": "12.1.0",
     "@cordon/sdk": "workspace:*",
-    "geist": "^1.9.2",
-    "lucide-react": "^1.87.0",
     "next": "^15.5.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.0.0",

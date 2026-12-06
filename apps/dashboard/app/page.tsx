@@ -1,34 +1,30 @@
 "use client";
 
-import { Bot, CreditCard, LoaderCircle, PlugZap, ScrollText } from "lucide-react";
 import { type KeyboardEvent, useEffect, useState } from "react";
 import { Agents } from "@/components/Agents";
 import { Allowance } from "@/components/Allowance";
 import { Audit } from "@/components/Audit";
-import { Overview } from "@/components/Overview";
+import { Counter, Overview } from "@/components/Overview";
 import { Toasts } from "@/components/Toasts";
-import { cx, Logo } from "@/components/ui";
+import { cx, Lamp, Logo } from "@/components/ui";
 import { type CordonState, flatten, useCordon } from "@/lib/cordon";
 
 const TABS = [
   {
     id: "allowance",
     name: "Allowance",
-    icon: CreditCard,
     title: ["An allowance,", "not a wallet."],
     text: "Set what your agent may spend and where. The money stays on your own account, and no single key can move it.",
   },
   {
     id: "agents",
     name: "Agents",
-    icon: Bot,
     title: ["Publish the key.", "The money stays."],
     text: "Your agent's private key is on this screen for anyone to take. See what it can do alone, who spends under your allowance, and stop a whole branch with one button.",
   },
   {
     id: "audit",
     name: "Audit",
-    icon: ScrollText,
     title: ["Every decision,", "on the record."],
     text: "Allowed or refused, each decision is written to a hash-chained log and batched under a Merkle root. Check any entry yourself, here in the browser.",
   },
@@ -38,45 +34,40 @@ type TabId = (typeof TABS)[number]["id"];
 
 const isTab = (id: string): id is TabId => TABS.some((tab) => tab.id === id);
 
+const MOCK = "Demo backend: nothing here is on a chain";
+
 /** Where the page stands with its backend. A phone has no room for it beside the tabs. */
 function Status({ cordon }: { cordon: CordonState }) {
-  const chip =
-    "ml-auto flex h-8 shrink-0 items-center gap-2 rounded-full border px-3 font-medium text-xs max-sm:hidden";
+  const line =
+    "caps ml-auto flex shrink-0 items-center gap-[9px] text-[14px] tracking-[0.1em] max-sm:hidden";
   if (cordon.error !== null) {
     return (
-      <span className={cx(chip, "border-red-500/40 bg-red-500/10 text-red-300")}>
-        <PlugZap aria-hidden="true" className="size-3.5" />
+      <span className={cx(line, "text-ivory")}>
+        <Lamp state="off" />
         Service unreachable
       </span>
     );
   }
   if (cordon.health === null) {
     return (
-      <span className={cx(chip, "border-white/10 bg-white/[0.04] text-ink-300")}>
-        <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
+      <span className={cx(line, "text-steel")}>
+        <Lamp state="wait" />
         Connecting
       </span>
     );
   }
   if (cordon.health.mock === true) {
+    // Below this width the same is said in a line of its own under the header.
     return (
-      <span
-        title="Demo backend: nothing here is on a chain"
-        className={cx(chip, "border-amber-400/30 bg-amber-400/10 text-amber-200")}
-      >
-        <span aria-hidden="true" className="size-1.5 rounded-full bg-amber-300" />
-        <span>
-          Demo backend<span className="max-md:sr-only">: nothing here is on a chain</span>
-        </span>
+      <span className={cx(line, "text-steel max-lg:hidden")}>
+        <Lamp state="off" />
+        {MOCK}
       </span>
     );
   }
   return (
-    <span className={cx(chip, "border-emerald-400/25 bg-emerald-400/10 text-emerald-200")}>
-      <span
-        aria-hidden="true"
-        className="size-1.5 animate-beat rounded-full bg-emerald-300 text-emerald-300/60"
-      />
+    <span className={cx(line, "text-steel")}>
+      <Lamp state="yours" />
       Concordium testnet
     </span>
   );
@@ -84,12 +75,10 @@ function Status({ cordon }: { cordon: CordonState }) {
 
 function Loading() {
   return (
-    <div aria-busy="true" className="space-y-6">
-      <div className="skeleton h-28 rounded-3xl" />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_400px]">
-        <div className="skeleton h-96 rounded-3xl" />
-        <div className="skeleton h-64 rounded-3xl" />
-      </div>
+    <div aria-busy="true" className="wrap mt-10 animate-pulse space-y-7">
+      <span className="sr-only">Reading the allowance</span>
+      <div className="h-[92px] rounded-[3px] border border-line bg-panel" />
+      <div className="h-96 rounded-[3px] border border-line bg-panel" />
     </div>
   );
 }
@@ -144,17 +133,17 @@ export default function Page() {
 
   return (
     <>
-      <header className="sticky top-0 z-30 bg-ink-950/75 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:gap-5 sm:px-8">
+      <header className="sticky top-0 z-30 border-line border-b bg-ground">
+        <div className="wrap flex items-center gap-x-4 sm:gap-x-11">
           <button
             type="button"
             onClick={() => open("allowance")}
-            className="flex shrink-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-red-400 focus-visible:outline-offset-4"
+            className="flex shrink-0 items-center gap-3 py-3.5 focus-visible:outline-2 focus-visible:outline-brass focus-visible:outline-offset-4"
           >
             <span aria-hidden="true">
               <Logo />
             </span>
-            <span className="font-semibold text-[17px] text-ink-50 tracking-tight max-sm:sr-only">
+            <span className="caps font-bold text-[23px] text-ivory leading-none tracking-[0.14em] max-sm:sr-only">
               Cordon
             </span>
           </button>
@@ -162,9 +151,9 @@ export default function Page() {
             role="tablist"
             aria-label="Sections"
             onKeyDown={onKeyDown}
-            className="flex h-full items-stretch sm:ml-3"
+            className="flex items-stretch gap-x-[18px] self-stretch overflow-x-auto sm:gap-x-8"
           >
-            {TABS.map(({ id, name, icon: Icon }) => {
+            {TABS.map(({ id, name }) => {
               const selected = id === tab;
               const count = id === "agents" ? waiting : id === "audit" ? cordon.entries.length : 0;
               return (
@@ -178,74 +167,70 @@ export default function Page() {
                   tabIndex={selected ? 0 : -1}
                   onClick={() => open(id)}
                   className={cx(
-                    "relative flex items-center gap-2 px-2.5 font-medium text-sm transition focus-visible:outline-2 focus-visible:outline-red-400 focus-visible:-outline-offset-4 sm:px-4",
-                    selected ? "text-ink-50" : "text-ink-400 hover:text-ink-100",
+                    "caps flex items-center gap-[9px] text-[15px] tracking-[0.1em] transition-colors focus-visible:outline-2 focus-visible:outline-brass focus-visible:-outline-offset-2 sm:text-[16px]",
+                    // The section the page is on is underlined in ivory, on the header's own edge.
+                    selected
+                      ? "text-ivory shadow-[inset_0_-2px_0_var(--color-ivory)]"
+                      : "text-steel hover:text-ivory",
                   )}
                 >
-                  <Icon
-                    aria-hidden="true"
-                    className={cx("size-4", selected ? "text-red-400" : "")}
-                  />
                   {name}
                   {count === 0 ? null : (
                     <span
                       className={cx(
-                        "rounded-full px-1.5 py-px text-[10px] tabular-nums",
+                        "rounded-xs font-mono text-[11px] tabular-nums tracking-normal",
+                        // Brass, and filled: something waits for the principal there.
                         id === "agents"
-                          ? "bg-amber-400 font-bold text-ink-950"
-                          : "bg-white/[0.08] text-ink-300",
+                          ? "bg-brass px-1.5 py-0.5 font-bold text-ground"
+                          : "border border-rule px-[5px] py-px font-normal text-steel",
                       )}
                     >
                       {count}
                     </span>
                   )}
-                  {selected ? (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-red-500 shadow-[0_0_14px_2px_rgb(251_44_54/0.75)]"
-                    />
-                  ) : null}
                 </button>
               );
             })}
           </div>
           <Status cordon={cordon} />
         </div>
-        {/* The line nothing crosses. */}
-        <div
-          aria-hidden="true"
-          className="h-px bg-linear-to-r from-transparent via-red-500/70 to-transparent"
-        />
         {/* Where the header has no room for it, the same is said in full below it. */}
         {cordon.health?.mock === true ? (
-          <p className="border-amber-400/20 border-b bg-amber-400/10 px-4 py-1.5 text-center text-[11px] text-amber-200 md:hidden">
-            Demo backend: nothing here is on a chain
+          <p className="caps border-line border-t px-4 py-1.5 text-center text-[12px] text-steel tracking-[0.1em] lg:hidden">
+            {MOCK}
           </p>
         ) : null}
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pt-10 pb-28 sm:px-8 sm:pt-14">
-        <div key={`head-${tab}`} className="mb-8 max-w-2xl animate-rise sm:mb-10">
-          <h1 className="font-semibold text-[34px] text-ink-50 leading-[1.05] tracking-[-0.035em] sm:text-[46px]">
-            {current.title[0]} <span className="inline-block text-red-500">{current.title[1]}</span>
-          </h1>
-          <p className="mt-4 text-[15px] text-ink-300 leading-relaxed sm:text-base">
+      <main className="pb-[88px]">
+        <section className="wrap pt-[clamp(36px,5vw,72px)]">
+          <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-7">
+            <h1
+              key={`title-${tab}`}
+              className="animate-rise font-cond font-semibold text-[clamp(44px,12.8vw,50px)] text-ivory uppercase leading-[0.9] tracking-[-0.005em] sm:text-[clamp(50px,9vw,132px)]"
+            >
+              {current.title[0]}
+              <br />
+              {current.title[1]}
+            </h1>
+            <Counter cordon={cordon} open={() => open("audit")} />
+          </div>
+          <p
+            key={`text-${tab}`}
+            className="mt-7 max-w-[620px] animate-rise text-pretty text-[17px] text-steel leading-[1.55]"
+          >
             {current.text}
           </p>
-        </div>
+        </section>
 
         {cordon.error === null ? null : (
-          <div
-            role="alert"
-            className="lit mb-6 flex items-start gap-4 rounded-3xl border border-red-500/40 bg-red-950/40 p-5"
-          >
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-red-600 text-white">
-              <PlugZap aria-hidden="true" className="size-5" />
-            </span>
-            <div className="min-w-0">
-              <p className="font-semibold text-ink-50">The Cordon service cannot be reached</p>
-              <p className="mt-0.5 break-words text-red-200/80 text-sm">{cordon.error}</p>
-              <p className="mt-1 text-ink-400 text-xs">This page keeps trying on its own.</p>
+          <div className="wrap mt-10">
+            <div role="alert" className="rounded-[3px] border border-ivory px-5 py-4 sm:px-6">
+              <p className="caps text-[20px] text-ivory tracking-[0.04em]">
+                The Cordon service cannot be reached
+              </p>
+              <p className="mt-1 break-words font-mono text-[12px] text-steel">{cordon.error}</p>
+              <p className="mt-2 text-[13px] text-steel">This page keeps trying on its own.</p>
             </div>
           </div>
         )}
@@ -258,35 +243,43 @@ export default function Page() {
             role="tabpanel"
             aria-labelledby={`tab-${tab}`}
             key={`panel-${tab}`}
-            className="animate-rise [animation-delay:60ms]"
+            className="wrap animate-rise [animation-delay:60ms]"
           >
-            <Overview cordon={cordon} open={open} />
+            <Overview cordon={cordon} open={() => open("agents")} />
             {tab === "allowance" ? (
               <Allowance cordon={cordon} onIssued={() => open("agents")} />
             ) : null}
-            {tab === "agents" ? <Agents cordon={cordon} setUp={() => open("allowance")} /> : null}
+            {tab === "agents" ? (
+              <Agents
+                cordon={cordon}
+                setUp={() => open("allowance")}
+                openAudit={() => open("audit")}
+              />
+            ) : null}
             {tab === "audit" ? <Audit cordon={cordon} /> : null}
           </div>
         )}
       </main>
 
-      <footer className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 pb-10 text-ink-400 text-xs sm:px-8">
-        <span className="flex items-center gap-2">
-          <span aria-hidden="true">
-            <Logo size={14} />
+      <footer className="border-line border-t">
+        <div className="wrap flex flex-wrap items-center gap-x-7 gap-y-2 pt-[18px] pb-7 text-[13px] text-steel">
+          <span className="caps flex items-center gap-[9px] font-bold text-[15px] text-ivory tracking-[0.14em]">
+            <span aria-hidden="true">
+              <Logo size={16} />
+            </span>
+            Cordon
           </span>
-          Cordon
-        </span>
-        <span>One account, four keys, two to sign</span>
-        <span>Fees are sponsored: the account holds no CCD</span>
-        <a
-          href="https://github.com/nightloom-dev/Cordon"
-          target="_blank"
-          rel="noreferrer"
-          className="ml-auto text-ink-400 underline decoration-white/20 underline-offset-4 hover:text-ink-100"
-        >
-          Source on GitHub
-        </a>
+          <span>One account, four keys, two to sign</span>
+          <span>Fees are sponsored: the account holds no CCD</span>
+          <a
+            href="https://github.com/nightloom-dev/Cordon"
+            target="_blank"
+            rel="noreferrer"
+            className="ml-auto inline-flex min-h-11 items-center text-ivory underline decoration-rule underline-offset-[3px] hover:text-brass hover:decoration-brass focus-visible:outline-2 focus-visible:outline-brass focus-visible:outline-offset-2"
+          >
+            Source on GitHub
+          </a>
+        </div>
       </footer>
 
       <Toasts entries={cordon.entries} ready={cordon.health !== null} />

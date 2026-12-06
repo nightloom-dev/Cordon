@@ -36,12 +36,6 @@ export function clock(when: number | string): string {
   return Number.isNaN(date.getTime()) ? "" : CLOCK.format(date);
 }
 
-/** "MM/YY", as a card says when it ends. */
-export function validThru(when: string | number | Date): string {
-  const date = new Date(when);
-  return `${String(date.getMonth() + 1).padStart(2, "0")}/${String(date.getFullYear()).slice(2)}`;
-}
-
 export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;
 }
