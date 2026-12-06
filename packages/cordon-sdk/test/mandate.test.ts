@@ -11,12 +11,15 @@ import {
   type CreateMandateParams,
   consentDigest,
   createMandateParameter,
+  MANDATE_ERROR_SCHEMA,
+  MANDATE_EVENT_SCHEMA,
   MANDATE_PARAMETER_SCHEMAS,
   type MandateEntrypoint,
   parseContractAddress,
   revokeBranchParameter,
   subDelegateParameter,
 } from "../src/index.ts";
+import { mandateErrorName, readMandateEvent } from "../src/node.ts";
 
 const contractSchema = JSON.parse(
   readFileSync(
@@ -26,7 +29,7 @@ const contractSchema = JSON.parse(
     ),
     "utf8",
   ),
-) as { entrypoints: Record<string, { parameter: string }> };
+) as { entrypoints: Record<string, { parameter: string; error: string }>; event: string };
 
 const PRINCIPAL = "2xBpaHottqhwFZURMZW4uZduQvpxNDSy46iXMYs9kceNGaPpZX";
 const LOCK = "2xdTv8awN1BjgYEw8W1BVXVtiEwG2b29U8KoZQqJrDuEqddseE";
@@ -68,6 +71,35 @@ describe("the mandate contract's parameters", () => {
     for (const [name, schema] of Object.entries(MANDATE_PARAMETER_SCHEMAS)) {
       expect(contractSchema.entrypoints[name]?.parameter, name).toBe(schema);
     }
+    for (const [name, entrypoint] of Object.entries(contractSchema.entrypoints)) {
+      expect(entrypoint.error, name).toBe(MANDATE_ERROR_SCHEMA);
+    }
+    expect(contractSchema.event).toBe(MANDATE_EVENT_SCHEMA);
+  });
+
+  it("name the contract's refusals and read its events", () => {
+    expect(mandateErrorName(-1)).toBe("Unauthorized");
+    expect(mandateErrorName(-14)).toBe("AttenuationViolation");
+    expect(mandateErrorName(-200)).toBe("error -200");
+    const logged = Parameter.toBuffer(
+      serializeTypeValue(
+        {
+          SubMandateCreated: [
+            {
+              mandate_id: 4,
+              parent_id: 1,
+              agent_account: AGENT,
+              agent_token_id: 8,
+              total_cap: 10000000,
+              depth: 1,
+            },
+          ],
+        },
+        raw(Buffer.from(MANDATE_EVENT_SCHEMA, "base64")),
+      ),
+    );
+    const event = readMandateEvent(logged);
+    expect(String(event["SubMandateCreated"]?.["mandate_id"])).toBe("4");
   });
 
   it("read back as the terms the principal set", async () => {

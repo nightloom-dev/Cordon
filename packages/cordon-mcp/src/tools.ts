@@ -12,6 +12,7 @@ import {
   payX402,
   readPaymentRequired,
   requirementHash,
+  subDelegateParameter,
   toHex,
   verifyAuditProof,
 } from "@cordon/sdk";
@@ -25,6 +26,26 @@ export interface ToolContext {
   readonly registryUrl: string;
   readonly decimals?: number;
   readonly fetch?: typeof fetch;
+  /**
+   * The live network only: the agents' account key exports, by address, and what sends their
+   * calls to the mandate contract (`mandateCaller` of `@cordon/sdk/node`).
+   */
+  readonly agentKeys?: ReadonlyMap<string, string>;
+  readonly callMandate?: (
+    keyExport: string,
+    contract: string,
+    entrypoint: "sub_delegate",
+    parameter: object,
+  ) => Promise<{
+    readonly txHash: string;
+    readonly rejectCode: string | null;
+    readonly events: readonly Record<string, Record<string, unknown>>[];
+  }>;
+  /** Reads an account key export's address and first public key. */
+  readonly readKeyExport?: (json: string) => {
+    readonly address: string;
+    readonly verifyKey: string;
+  };
 }
 
 const amount = (units: string, mandate: MandateView) =>
@@ -144,15 +165,9 @@ export async function subDelegate(
     label?: string | undefined;
   },
 ) {
-  if ((await context.guardian.health()).mock !== true) {
-    // On the live network this is a transaction to the mandate contract, signed by the
-    // parent's agent account.
-    return {
-      ok: false,
-      rejectCode: "NotWired",
-      reason:
-        "sub-delegation on the live network is sent to the mandate contract; this server does not send it yet",
-    };
+  const health = await context.guardian.health();
+  if (health.mock !== true) {
+    return liveSubDelegate(context, health.contracts.cordonMandate, input);
   }
   const result = await context.guardian.mockSubDelegate({
     parentId: input.parentMandateId,
@@ -170,6 +185,61 @@ export async function subDelegate(
   });
   // The child's key goes to the child agent, not into the model's context.
   return result.ok ? { ok: true, subMandate: summary(result.mandate) } : result;
+}
+
+/**
+ * On the live network the parent's agent account sends `sub_delegate` itself; the Guardian then
+ * issues the child's credential. A refusal is a transaction too, with the contract's code.
+ */
+async function liveSubDelegate(
+  context: ToolContext,
+  contract: string,
+  input: Parameters<typeof subDelegate>[1],
+) {
+  const { mandate: parent } = await context.guardian.mandate(input.parentMandateId);
+  const senderKey = context.agentKeys?.get(parent.agentAccount);
+  const childKey = context.agentKeys?.get(input.childAgentAccount);
+  if (!context.callMandate || !context.readKeyExport || !senderKey || !childKey) {
+    return {
+      ok: false,
+      rejectCode: "NoAgentKey",
+      reason: `CORDON_AGENT_KEYS must hold the key exports of ${parent.agentAccount} (the parent's agent) and ${input.childAgentAccount || "the child agent"}`,
+    };
+  }
+  const holderKey = context.readKeyExport(childKey).verifyKey;
+  const call = await context.callMandate(
+    senderKey,
+    contract,
+    "sub_delegate",
+    subDelegateParameter({
+      parentId: input.parentMandateId,
+      childAgentAccount: input.childAgentAccount,
+      childAgentTokenId: input.childAgentTokenId,
+      childCis4HolderKey: holderKey,
+      totalCap: input.totalCap,
+      maxPerTx: input.maxPerTx,
+      dailyLimit: input.totalCap,
+      humanConsentThreshold: input.maxPerTx,
+      expiry: input.expiryIso,
+      allowedScopeMask: input.scopeMask,
+      recipients: "Any",
+    }),
+  );
+  if (call.rejectCode !== null) {
+    return { ok: false, rejectCode: call.rejectCode, txHash: call.txHash };
+  }
+  const created = call.events.find((e) => e["SubMandateCreated"] !== undefined);
+  const childId = Number(created?.["SubMandateCreated"]?.["mandate_id"]);
+  if (!Number.isSafeInteger(childId)) {
+    return { ok: false, rejectCode: "NoEvent", txHash: call.txHash };
+  }
+  const { mandate } = await context.guardian.registerLocal({
+    createTxHash: call.txHash,
+    mandateId: childId,
+    lockAccount: parent.lockAccount,
+    agentPubKey: holderKey,
+  });
+  return { ok: true, txHash: call.txHash, subMandate: summary(mandate) };
 }
 
 export async function requestConsent(
