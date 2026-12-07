@@ -1,6 +1,6 @@
 # Cordon
 
-**Spending mandates for AI agents on Concordium, enforced by the account's keys, not by the agent's good behaviour.**
+**Spending limits for AI agents on Concordium. Publish the agent's key and the money stays.**
 
 Give an agent a budget in a euro stablecoin. It buys on its own within the limits you set,
 proves you are an adult in the EU when a shop has to ask, and comes to you only for purchases
@@ -8,7 +8,13 @@ above the amount you chose. Publish the agent's private key on a screen and the 
 cannot move: one signature is not enough, and the second is given only to purchases your
 mandate permits.
 
-Built for the Concordium Trusted Agents Hackathon (Encode Club, December 2026).
+The money sits on your own Concordium account with four keys, any two of which sign. You hold
+two, the agent holds one, and Cordon's co-signer holds the fourth and adds it only to a
+payment your mandate allows.
+
+Built for the Concordium Trusted Agents Hackathon (Encode Club, December 2026). Run
+`pnpm dev:dashboard` and open `localhost:3000`: the landing page lets you put four requests to
+the lock, and `/dashboard` is the principal's side.
 
 ## The problem
 
@@ -18,7 +24,9 @@ drains the wallet. The usual answers each give something up:
 - limits checked in the agent's own code stop nothing once the key is out;
 - an escrow contract cannot hold protocol-level tokens (PLT) on Concordium, and a contract
   full of other tokens is a honeypot;
-- a person approving every payment is not an autonomous agent.
+- a person approving every payment is not an autonomous agent;
+- a gateway that checks the payee's badge advises the agent, and a thief holding the key never
+  asks it.
 
 ## How Cordon works
 
@@ -64,7 +72,7 @@ was revoked.
 packages/cordon-sdk   wire formats, payment transactions, proofs, typed clients, mock backend
 packages/cordon-mcp   MCP server: six tools for Claude Code, Cursor, LangGraph
 apps/merchants        two x402 merchants, three rogue endpoints, byte-exact Agent Cards
-apps/dashboard        the principal's dashboard (Next.js)
+apps/dashboard        the site: a landing page at / and the principal's dashboard at /dashboard
 scripts/e2e-demo.ts   the whole demo as one script: purchases, attacks, consent, kill, audit
 docs/                 wire formats, path to production, demo script
 contracts/            the mandate contract (Rust, Wasm) and the CIS-4 credential registry
