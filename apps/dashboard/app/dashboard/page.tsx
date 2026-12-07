@@ -13,20 +13,20 @@ const TABS = [
   {
     id: "allowance",
     name: "Allowance",
-    title: ["An allowance,", "not a wallet."],
-    text: "Set what your agent may spend and where. The money stays on your own account, and no single key can move it.",
+    title: "Your allowance",
+    text: "Confirm who you are once, then set what your agent may spend and where. The money stays on your own account, and a payment needs two of its four keys.",
   },
   {
     id: "agents",
     name: "Agents",
-    title: ["Publish the key.", "The money stays."],
-    text: "Your agent's private key is on this screen for anyone to take. See what it can do alone, who spends under your allowance, and stop a whole branch with one button.",
+    title: "Agents and their key",
+    text: "Your agent's private key is published below. Try to steal with it, approve a purchase that waits for you, hand part of the budget to another agent, or stop a whole branch.",
   },
   {
     id: "audit",
     name: "Audit",
-    title: ["Every decision,", "on the record."],
-    text: "Allowed or refused, each decision is written to a hash-chained log and batched under a Merkle root. Check any entry yourself, here in the browser.",
+    title: "Audit log",
+    text: "Every request your agents made, paid or refused, with who refused it and why. Anchor a batch on chain, then check any entry's proof here in the browser.",
   },
 ] as const;
 
@@ -202,24 +202,24 @@ export default function Page() {
       </header>
 
       <main className="pb-[88px]">
-        <section className="wrap pt-[clamp(36px,5vw,72px)]">
+        <section className="wrap pt-[clamp(28px,4vw,52px)]">
           <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-7">
-            <h1
-              key={`title-${tab}`}
-              className="animate-rise font-cond font-semibold text-[clamp(44px,12.8vw,50px)] text-ivory uppercase leading-[0.9] tracking-[-0.005em] sm:text-[clamp(50px,9vw,132px)]"
-            >
-              {current.title[0]}
-              <br />
-              {current.title[1]}
-            </h1>
+            <div className="min-w-0 max-w-[680px]">
+              <h1
+                key={`title-${tab}`}
+                className="animate-rise font-cond font-semibold text-[clamp(40px,5.4vw,68px)] text-ivory uppercase leading-[0.95] tracking-[0.005em]"
+              >
+                {current.title}
+              </h1>
+              <p
+                key={`text-${tab}`}
+                className="mt-4 animate-rise text-pretty text-[17px] text-steel leading-[1.55]"
+              >
+                {current.text}
+              </p>
+            </div>
             <Counter cordon={cordon} open={() => open("audit")} />
           </div>
-          <p
-            key={`text-${tab}`}
-            className="mt-7 max-w-[620px] animate-rise text-pretty text-[17px] text-steel leading-[1.55]"
-          >
-            {current.text}
-          </p>
         </section>
 
         {cordon.error === null ? null : (
@@ -244,7 +244,8 @@ export default function Page() {
             key={`panel-${tab}`}
             className="wrap animate-rise [animation-delay:60ms]"
           >
-            <Overview cordon={cordon} open={() => open("agents")} />
+            {/* The allowance in figures, once: where its agents are. */}
+            {tab === "agents" ? <Overview cordon={cordon} /> : null}
             {tab === "allowance" ? (
               <Allowance cordon={cordon} onIssued={() => open("agents")} />
             ) : null}
@@ -255,7 +256,7 @@ export default function Page() {
                 openAudit={() => open("audit")}
               />
             ) : null}
-            {tab === "audit" ? <Audit cordon={cordon} /> : null}
+            {tab === "audit" ? <Audit cordon={cordon} openAgents={() => open("agents")} /> : null}
           </div>
         )}
       </main>

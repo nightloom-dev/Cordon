@@ -51,7 +51,7 @@ export function Counter({ cordon, open }: { cordon: CordonState; open: () => voi
 }
 
 /** The allowance at a glance, as the plate on a machine gives its ratings. */
-export function Overview({ cordon, open }: { cordon: CordonState; open: () => void }) {
+export function Overview({ cordon, open }: { cordon: CordonState; open?: () => void }) {
   const sum = tally(cordon);
   if (sum === null) {
     return null;
@@ -62,9 +62,10 @@ export function Overview({ cordon, open }: { cordon: CordonState; open: () => vo
       <Plate className="@container px-2 py-3.5 sm:px-[30px]">
         {/*
           Four in a row where the plate is wide enough for each to keep its line, else two by
-          two. The first field of a row has no rule before it: the plate's edge is one.
+          two, on a phone as well. The first field of a row has no rule before it: the plate's
+          edge is one.
         */}
-        <div className="-ml-px grid @3xl:grid-cols-4 @md:grid-cols-2 gap-y-3.5 overflow-hidden">
+        <div className="-ml-px grid grid-cols-2 @3xl:grid-cols-4 gap-y-3.5 overflow-hidden">
           <PlateField
             label="In the account"
             value={euros(root.pltBalance)}
@@ -101,7 +102,7 @@ export function Overview({ cordon, open }: { cordon: CordonState; open: () => vo
                   : `${sum.waiting} waiting for your approval`
             }
             tone={sum.active === 0 ? "strong" : sum.waiting === 0 ? "plain" : "yours"}
-            onClick={open}
+            {...(open === undefined ? {} : { onClick: open })}
           />
           <PlateField
             label="To move money"

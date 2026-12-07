@@ -8,10 +8,11 @@ import {
 } from "@cordon/sdk/browser";
 import { useEffect, useState } from "react";
 import { type CordonState, explorerTx, flatten, guardian } from "@/lib/cordon";
-import { isPending, read } from "@/lib/decisions";
+import { isPending, type Reading, read } from "@/lib/decisions";
 import { plural } from "@/lib/format";
+import { reasonFor } from "@/lib/reasons";
 import { Record } from "./Record";
-import { Button, CopyButton, cx, Empty, Hash, Head, Problem, Segmented } from "./ui";
+import { Button, CopyButton, cx, Hash, Problem } from "./ui";
 
 /** What checking an entry's proof came to. */
 interface Verdict {
@@ -27,7 +28,131 @@ interface Note {
   readonly text: string;
 }
 
-type Filter = "all" | "ALLOW" | "DENY";
+/** The log sorted by who decided: the four ways a request ends, and all of them. */
+type Kind = "paid" | "cosigner" | "network" | "asked";
+type Filter = "all" | Kind;
+
+const KINDS: readonly { readonly value: Filter; readonly label: string; readonly note: string }[] =
+  [
+    { value: "all", label: "All", note: "requests on the record" },
+    { value: "paid", label: "Paid", note: "the co-signer turned too" },
+    {
+      value: "cosigner",
+      label: "Co-signer refused",
+      note: "outside the allowance or the registry",
+    },
+    { value: "network", label: "Network refused", note: "one signature of two" },
+    { value: "asked", label: "Waited for you", note: "above your threshold" },
+  ];
+
+function kindOf(reading: Reading): Kind {
+  if (reading.outcome === "paid") {
+    return "paid";
+  }
+  if (reading.outcome === "asked") {
+    return "asked";
+  }
+  return reading.by === "the network" ? "network" : "cosigner";
+}
+
+/** The log in figures, one for each way a request ends; each is also the filter for it. */
+function Tally({
+  value,
+  onChange,
+  counts,
+}: {
+  value: Filter;
+  onChange: (value: Filter) => void;
+  counts: ReadonlyMap<Filter, number>;
+}) {
+  return (
+    <fieldset>
+      <legend className="caps text-[12px] text-steel tracking-[0.12em]">
+        Who decided, and how often
+      </legend>
+      <div className="mt-2.5 grid grid-cols-2 gap-px overflow-hidden rounded-xs border border-rule bg-rule md:grid-cols-5">
+        {KINDS.map((kind) => {
+          const on = kind.value === value;
+          return (
+            <button
+              key={kind.value}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onChange(kind.value)}
+              className={cx(
+                "flex min-w-0 flex-col items-start px-4 py-3 text-left transition-colors first:max-md:col-span-2",
+                "focus-visible:outline-2 focus-visible:outline-brass focus-visible:-outline-offset-2",
+                on ? "bg-ivory text-ground" : "bg-ground text-ivory hover:bg-panel",
+              )}
+            >
+              <span className="font-cond font-semibold text-[34px] tabular-nums leading-none">
+                {counts.get(kind.value) ?? 0}
+              </span>
+              <span className="caps mt-1.5 text-[14px] tracking-[0.07em]">{kind.label}</span>
+              <span className={cx("text-[12px] leading-snug", on ? "text-ground" : "text-steel")}>
+                {kind.note}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Before the first request: where requests come from. */
+function Unlogged({ openAgents }: { openAgents: () => void }) {
+  const step = "flex gap-3.5 text-[15px] text-steel leading-relaxed";
+  const number =
+    "w-3.5 shrink-0 font-cond font-semibold text-[24px] text-ivory tabular-nums leading-[1.1]";
+  return (
+    <div className="rounded-[3px] border border-line px-[clamp(16px,3vw,32px)] pt-8 pb-9">
+      <h3 className="caps text-[28px] text-ivory leading-none tracking-[0.02em]">
+        No decisions yet
+      </h3>
+      <p className="mt-3 max-w-[560px] text-[15px] text-steel leading-relaxed">
+        Each request an agent makes under your allowance is written here, paid or refused. Three
+        ways to make the first ones:
+      </p>
+      <ol className="mt-6 max-w-[620px] space-y-4">
+        <li className={step}>
+          <span aria-hidden="true" className={number}>
+            1
+          </span>
+          <span>
+            Open the Agents tab and try the agent's published key. Both attempts are refused, and
+            both are logged.
+            <span className="mt-2 block">
+              <Button tone="line" size="sm" onClick={openAgents}>
+                Open agents
+              </Button>
+            </span>
+          </span>
+        </li>
+        <li className={step}>
+          <span aria-hidden="true" className={number}>
+            2
+          </span>
+          <span>
+            Run <code className="font-mono text-[13px] text-ivory">pnpm e2e</code> with this page
+            open. Its 21 checks pay two merchants, try every attack in the demo and stop an agent,
+            and each request appears here as it happens.
+          </span>
+        </li>
+        <li className={step}>
+          <span aria-hidden="true" className={number}>
+            3
+          </span>
+          <span>
+            Connect an agent through the{" "}
+            <code className="font-mono text-[13px] text-ivory">cordon-mcp</code> server and let it
+            shop. The configuration is in the repository's README.
+          </span>
+        </li>
+      </ol>
+    </div>
+  );
+}
 
 const STEPS = [
   "The entry's hash is taken from the log.",
@@ -79,7 +204,7 @@ function Json({ value }: { value: unknown }) {
 
 const ASIDE = "caps text-[24px] text-ivory leading-[1.05] tracking-[0.02em]";
 
-export function Audit({ cordon }: { cordon: CordonState }) {
+export function Audit({ cordon, openAgents }: { cordon: CordonState; openAgents: () => void }) {
   const live = cordon.health?.mock !== true;
   const [verdicts, setVerdicts] = useState<ReadonlyMap<number, Verdict>>(new Map());
   const [checking, setChecking] = useState<number | null>(null);
@@ -154,27 +279,47 @@ export function Audit({ cordon }: { cordon: CordonState }) {
   const pending = agents
     .flatMap((agent) => cordon.details.get(agent.id)?.pendingConsents ?? [])
     .filter((consent) => !consent.approved);
-  const count = (decision: AuditEntry["decision"]) =>
-    cordon.entries.filter((entry) => entry.decision === decision).length;
+  const readings = new Map(
+    cordon.entries.map((entry) => [entry.seq, read(entry, isPending(entry, pending))]),
+  );
+  const kinds = new Map([...readings].map(([seq, reading]) => [seq, kindOf(reading)] as const));
+  const counts = new Map<Filter, number>([["all", cordon.entries.length]]);
+  for (const kind of kinds.values()) {
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+  // What was refused, by its reason, the most frequent first.
+  const reasons = new Map<string, number>();
+  for (const entry of cordon.entries) {
+    if (entry.decision === "DENY") {
+      reasons.set(entry.reason, (reasons.get(entry.reason) ?? 0) + 1);
+    }
+  }
+  const byReason = [...reasons].sort((a, z) => z[1] - a[1]);
   const shown = cordon.entries
-    .filter((entry) => filter === "all" || entry.decision === filter)
+    .filter((entry) => filter === "all" || kinds.get(entry.seq) === filter)
     .sort((a, z) => z.seq - a.seq);
   const anchored = cordon.latestAnchor;
 
   return (
-    <section className="mt-14">
-      <Head title="Every decision, allowed or refused">
-        <Segmented
-          label="Which decisions to show"
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { value: "all", label: "All", count: cordon.entries.length },
-            { value: "ALLOW", label: "Allowed", count: count("ALLOW") },
-            { value: "DENY", label: "Refused", count: count("DENY") },
-          ]}
-        />
-      </Head>
+    <section aria-label="Every decision, allowed or refused" className="mt-10">
+      {cordon.entries.length === 0 ? null : (
+        <>
+          <Tally value={filter} onChange={setFilter} counts={counts} />
+          {byReason.length === 0 ? null : (
+            <div className="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-1.5 text-[13px] text-steel">
+              <span className="caps text-[12px] tracking-[0.12em]">Refused because</span>
+              <ul className="contents">
+                {byReason.map(([code, times]) => (
+                  <li key={code} title={code}>
+                    <span className="font-semibold text-ivory tabular-nums">{times}</span>{" "}
+                    {reasonFor(code).toLowerCase()}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
 
       <div className="mt-7 grid gap-x-14 gap-y-14 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
@@ -208,9 +353,7 @@ export function Audit({ cordon }: { cordon: CordonState }) {
           </div>
 
           {cordon.entries.length === 0 ? (
-            <Empty title="No decisions yet">
-              Every payment your agent asks for is written here, whether it goes through or not.
-            </Empty>
+            <Unlogged openAgents={openAgents} />
           ) : shown.length === 0 ? (
             <p className="border-line border-y py-10 text-center text-[15px] text-steel">
               None of this kind.
@@ -223,7 +366,7 @@ export function Audit({ cordon }: { cordon: CordonState }) {
                   <Record
                     key={entry.seq}
                     entry={entry}
-                    reading={read(entry, isPending(entry, pending))}
+                    reading={readings.get(entry.seq) ?? read(entry, isPending(entry, pending))}
                     agent={names.get(entry.mandateId)}
                     action={
                       <Button

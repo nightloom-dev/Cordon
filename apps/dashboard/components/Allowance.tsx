@@ -137,9 +137,12 @@ function Terms({
 function Identity({
   session,
   start,
+  mock,
 }: {
   session: Session | null;
   start: () => Promise<void> | void;
+  /** True on the demo backend, where no ID app is needed. */
+  mock: boolean;
 }) {
   const facts = (Object.keys(FACTS) as (keyof typeof FACTS)[]).filter(
     (fact) => session?.verified?.[fact],
@@ -177,6 +180,11 @@ function Identity({
         <p className="max-w-[520px] text-[15px] text-steel leading-relaxed">
           Scan once with the Concordium ID app. Your agent can then prove you are an adult in the EU
           to a shop that has to ask, without the shop learning anything else about you.
+        </p>
+        <p className="mt-2 max-w-[520px] text-[13px] text-dim leading-relaxed">
+          {mock
+            ? "On this demo backend there is nothing to scan: the check completes by itself three seconds after you start it."
+            : "You need the Concordium ID app with a testnet identity, and the Concordium Browser Wallet to sign the allowance."}
         </p>
         <div className="mt-5">
           {session === null ? (
@@ -354,7 +362,7 @@ export function Allowance({ cordon, onIssued }: { cordon: CordonState; onIssued:
             ) : null
           }
         >
-          <Identity session={session} start={verify} />
+          <Identity session={session} start={verify} mock={cordon.health?.mock === true} />
         </Step>
 
         <Step number={2} title="Set the allowance">
