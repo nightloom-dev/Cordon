@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
+import { known, SITE } from "@/lib/site";
 import "./globals.css";
 
 /*
@@ -34,9 +35,22 @@ const b612Mono = localFont({
   display: "swap",
 });
 
+const TITLE = "Cordon: spending limits for AI agents on Concordium";
+const DESCRIPTION =
+  "Give an AI agent a budget in a euro stablecoin. The money stays on your own Concordium account with four keys, two needed to sign: the agent holds one, and the second is given only to a payment your mandate allows.";
+
 export const metadata: Metadata = {
-  title: "Cordon: allowances for AI agents",
-  description: "Give an AI agent a budget it cannot exceed, and take it back in one click.",
+  // A link in a preview needs the site's address: it is set once the site has one.
+  ...(known(SITE.url) ? { metadataBase: new URL(SITE.url) } : {}),
+  title: TITLE,
+  description: DESCRIPTION,
+  openGraph: {
+    type: "website",
+    siteName: "Cordon",
+    title: TITLE,
+    description: DESCRIPTION,
+  },
+  twitter: { card: "summary", title: TITLE, description: DESCRIPTION },
 };
 
 export const viewport: Viewport = { themeColor: "#101314", colorScheme: "dark" };
