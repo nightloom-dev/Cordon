@@ -79,7 +79,7 @@ Node 22 and pnpm.
 pnpm install
 pnpm e2e --mock        # the whole demo in one process: 21 checks
 pnpm dev:mock          # mock Guardian :4001, mock facilitator :4002, merchants :4010
-pnpm dev:dashboard     # the dashboard on :3000 (PORT=3100 pnpm dev:dashboard for another port)
+pnpm dev:dashboard     # the site on :3000, the dashboard at /dashboard (PORT=3100 for another port)
 pnpm check             # lint, types, tests
 ```
 
