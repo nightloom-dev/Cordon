@@ -28,7 +28,7 @@ account's page on the explorer.
 | 2:00 to 2:20 | Terminal: premium case, 18.00, held. Dashboard: "Held for your approval", "Approve €18.00". Terminal: paid | "Eighteen euros is above my threshold, so it waits for me. One tap, and it goes through." |
 | 2:20 to 2:35 | Dashboard: "Emergency kill", confirm. Terminal: orchestrator refused, sub-agent refused, wine refused | "And if something is wrong: one button. The agent, the agent below it, and its credential all stop at once." |
 | 2:35 to 2:50 | "Audit": "Anchor batch now", "Verify proof" on the altered-card refusal; the anchor transaction on the explorer | "Every decision, allowed or refused, is in a log anchored on chain. This proof is checked here, in the browser." |
-| 2:50 to 3:00 | Terminal: `cordon migrate --pll --mandate 1` prints the lock; cut to the site's first screen, "Publish the key. The money stays." | "The same mandate, exported as the protocol-level lock Concordium ships next. When locks arrive, the same mandate moves onto them." |
+| 2:50 to 3:00 | Terminal: `cordon migrate --pll --mandate 1` prints the lock; cut to the site's first screen, "Spending limits that hold even when your AI agent is hacked." | "The same mandate, exported as the protocol-level lock Concordium ships next. When locks arrive, the same mandate moves onto them." |
 
 ## Links to show in the submission
 

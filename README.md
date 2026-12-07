@@ -1,6 +1,6 @@
 # Cordon
 
-**Spending limits for AI agents on Concordium. Publish the agent's key and the money stays.**
+**Spending limits that hold even when your AI agent is hacked, for agents that pay on Concordium.**
 
 Give an agent a budget in a euro stablecoin. It buys on its own within the limits you set,
 proves you are an adult in the EU when a shop has to ask, and comes to you only for purchases

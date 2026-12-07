@@ -9,17 +9,16 @@ import { Simulator } from "./Simulator";
 export function Hero() {
   return (
     <section aria-labelledby="hero-title" className="wrap pt-[clamp(26px,3.6vw,48px)]">
-      {/* The headline is sized by the measure, so that it spans it on one line where it can. */}
+      {/* The headline is sized by the measure and balanced over two lines on a wide screen. */}
       <div className="@container">
         <p className="caps text-[13px] text-ivory tracking-[0.14em] sm:text-[16px]">
-          Spending limits for AI agents on Concordium
+          For AI agents that pay on Concordium
         </p>
         <h1
           id="hero-title"
-          className="mt-3 font-cond font-semibold text-[min(15cqw,104px)] text-ivory uppercase leading-[0.9] tracking-[-0.005em] lg:mt-4 lg:whitespace-nowrap lg:text-[7.72cqw]"
+          className="mt-3 text-balance font-cond font-semibold text-[min(11.5cqw,104px)] text-ivory uppercase leading-[0.92] tracking-[-0.005em] lg:mt-4 lg:text-[7cqw]"
         >
-          Publish the key. <br className="lg:hidden" />
-          The money stays.
+          Spending limits that hold even when your AI agent is hacked.
         </h1>
       </div>
 

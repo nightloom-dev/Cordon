@@ -35,9 +35,9 @@ const b612Mono = localFont({
   display: "swap",
 });
 
-const TITLE = "Cordon: spending limits for AI agents on Concordium";
+const TITLE = "Cordon: spending limits that hold even when your AI agent is hacked";
 const DESCRIPTION =
-  "Give an AI agent a budget in a euro stablecoin. The money stays on your own Concordium account with four keys, two needed to sign: the agent holds one, and the second is given only to a payment your mandate allows.";
+  "Give an AI agent a budget in a euro stablecoin on Concordium. The money stays on your own Concordium account with four keys, two needed to sign: the agent holds one, and the second is given only to a payment your mandate allows.";
 
 export const metadata: Metadata = {
   // A link in a preview needs the site's address: it is set once the site has one.
