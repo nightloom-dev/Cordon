@@ -14,7 +14,7 @@ export function Request({ entry, agent }: { entry: Decision; agent: string | und
     <>
       <span className="block font-semibold text-[15px] text-ivory">
         {kind === "update" ? (
-          "An account update, not a purchase"
+          "A change to the account's keys"
         ) : (
           <>
             {kind === "transfer" ? "Transfer to " : "Payment to "}

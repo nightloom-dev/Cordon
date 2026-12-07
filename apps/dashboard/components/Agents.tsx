@@ -14,20 +14,7 @@ import { type Decision, isPending, type Reading, read, requestOf } from "@/lib/d
 import { clock, day, plural, scopeLabels } from "@/lib/format";
 import { Dots, Gauge, LockFigure, LockLegend, THRESHOLD, useTurning } from "./lock";
 import { Record } from "./Record";
-import {
-  Button,
-  CopyButton,
-  cx,
-  Empty,
-  Field,
-  Hash,
-  Head,
-  Input,
-  Lamp,
-  Problem,
-  Seq,
-  Tag,
-} from "./ui";
+import { Button, CopyButton, cx, Field, Hash, Head, Input, Lamp, Problem, Seq, Tag } from "./ui";
 
 /**
  * Where the thief asks the money to go. The default is the development registry's attacker:
@@ -399,7 +386,7 @@ function Verdict({
           {attempt?.type === "update_credential_keys" ? (
             "Replace the account's keys, signed with the agent's key alone."
           ) : kind === "update" ? (
-            "An account update, not a purchase, signed with the agent's key alone."
+            "A change to the account's keys, signed with the agent's key alone."
           ) : kind === "transfer" ? (
             <>
               Transfer {attempt === null ? "" : "everything, "}
@@ -584,7 +571,9 @@ function LeakedKey({
           </figure>
           <p className="mt-3 max-w-[640px] text-[13px] text-steel leading-relaxed">
             Any two of these four keys sign for the account. The published one is a single key. Two
-            are yours, so you can always take everything back without anyone else.
+            are yours, so you can always take everything back without anyone else. The co-signer is
+            Cordon's Guardian service: before it signs, it checks the merchant in the Agent Registry
+            and the payment against your allowance.
           </p>
 
           {shown === null || reading === null ? (
@@ -715,6 +704,37 @@ function Consents({
   );
 }
 
+/** Before the first allowance: what this page will hold, and the lock it will be shown on. */
+function Unissued({ setUp }: { setUp: () => void }) {
+  return (
+    <section
+      aria-labelledby="unissued"
+      className="mt-12 rounded-[3px] border border-line px-[clamp(16px,3vw,36px)] pt-8 pb-9"
+    >
+      <h2 id="unissued" className="caps text-[28px] text-ivory leading-none tracking-[0.02em]">
+        No allowance yet
+      </h2>
+      <p className="mt-3 max-w-[660px] text-pretty text-[15px] text-steel leading-relaxed">
+        Once you issue one, this page publishes the private key your agent signs with, beside two
+        buttons that try it: one sends the whole balance to a stranger, the other replaces the
+        account's keys. The lock below shows which keys turned each time. Two of the four keys are
+        yours, and the co-signer turns only for a purchase your allowance permits.
+      </p>
+      <div className="mt-6">
+        <Button onClick={setUp}>Set an allowance</Button>
+      </div>
+      <figure className="mt-9 rounded-[3px] border border-line bg-panel px-[clamp(14px,2.4vw,28px)] pt-[18px] pb-[22px]">
+        <figcaption className="caps mb-4 flex flex-wrap justify-between gap-x-6 gap-y-1 text-[13px] text-steel tracking-[0.12em]">
+          <span>Fig. 1 · The lock, at rest</span>
+          <span>Any two keys withdraw the bolt</span>
+        </figcaption>
+        <LockFigure turned={[]} />
+        <LockLegend turned={[]} />
+      </figure>
+    </section>
+  );
+}
+
 export function Agents({
   cordon,
   setUp,
@@ -726,14 +746,7 @@ export function Agents({
 }) {
   const root = cordon.roots.at(-1);
   if (root === undefined) {
-    return (
-      <div className="mt-12">
-        <Empty title="No allowance yet" action={<Button onClick={setUp}>Set an allowance</Button>}>
-          Issue one, and the agent that spends under it appears here with its key, its limits and
-          its stop button.
-        </Empty>
-      </div>
-    );
+    return <Unissued setUp={setUp} />;
   }
   const agents = flatten(root);
   const names = new Map(

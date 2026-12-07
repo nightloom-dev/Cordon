@@ -605,5 +605,11 @@ export function PlateField({
 
 /** The part of a figure said smaller, after it: "of €50.00". */
 export function Lesser({ children }: { children: ReactNode }) {
-  return <span className="text-[18px] text-steel"> {children}</span>;
+  // It moves to the next line whole, when it moves: "of €50.00" is never cut after "of".
+  return (
+    <>
+      {" "}
+      <span className="whitespace-nowrap text-[18px] text-steel">{children}</span>
+    </>
+  );
 }
