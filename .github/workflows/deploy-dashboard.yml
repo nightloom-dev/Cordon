@@ -1,0 +1,54 @@
+name: Deploy dashboard
+
+# apps/dashboard as static files on Vercel, on every push to main that touches it.
+#
+# Needs the secret VERCEL_TOKEN and the variables VERCEL_ORG_ID and VERCEL_PROJECT_ID.
+# Every repository variable named NEXT_PUBLIC_* is passed to the build, so a new
+# public setting (Guardian URL, demo accounts) is a variable, not a code change.
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/dashboard/**
+      - packages/cordon-sdk/**
+      - pnpm-lock.yaml
+      - .github/workflows/deploy-dashboard.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-dashboard
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Production on Vercel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Enable pnpm from packageManager
+        run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Public settings from repository variables
+        run: echo "$VARS" | jq -r 'to_entries[] | select(.key | startswith("NEXT_PUBLIC_")) | "\(.key)=\(.value)"' >> "$GITHUB_ENV"
+        env:
+          VARS: ${{ toJSON(vars) }}
+      - name: Build static files
+        run: pnpm --filter @cordon/dashboard build
+        env:
+          STATIC_EXPORT: "1"
+          NEXT_TELEMETRY_DISABLED: "1"
+      - name: Deploy to production
+        working-directory: apps/dashboard/out
+        run: |
+          echo '{"cleanUrls": true}' > vercel.json
+          npx --yes vercel@54.9.1 deploy --prod --yes --token "$VERCEL_TOKEN"
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
