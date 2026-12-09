@@ -16,7 +16,7 @@ holds one, Cordon's Guardian holds another and adds it only to payments the mand
 Publish the agent's key on a screen and the money still cannot move.
 </p>
 
-<p>Website: <a href="https://cordon-web-beryl.vercel.app"><b>cordon-web-beryl.vercel.app</b></a></p>
+<p>Website: <a href="https://cordon-web-beryl.vercel.app"><b>cordon-web-beryl.vercel.app</b></a> · Demo video: <a href="https://youtu.be/4gPIFNvIgtY"><b>youtu.be/4gPIFNvIgtY</b></a></p>
 
 <p>
 <a href="https://www.mozilla.org/MPL/2.0/"><img alt="License: MPL-2.0" src="https://img.shields.io/badge/license-MPL--2.0-blue"></a>
@@ -54,7 +54,7 @@ Built for the [Concordium Trusted Agents Hackathon](https://www.encodeclub.com/p
 | TypeScript SDK, MCP server, merchants, end-to-end script | `pnpm check` green; `pnpm e2e --mock` passes 21 of 21 |
 | Dashboard | [live](https://cordon-web-beryl.vercel.app), deployed to Vercel on every push to `main`; the principal signs with the Concordium Browser Wallet on testnet |
 | Mandate contract, Guardian, facilitator, operator CLI (Rust) | `cargo test` green; `pnpm e2e` passes 21 of 21 against `cordon dev`, a simulated chain running the compiled contracts |
-| Full run on Concordium testnet | deployment scripts ready ([`deploy-contracts.sh`](scripts/deploy-contracts.sh), [`bootstrap-testnet.sh`](scripts/bootstrap-testnet.sh)); explorer links appear on the website once the run is published |
+| Full run on Concordium testnet | live since 9 December: [mandate contract](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13371&dcontractAddressSubIndex=0) `<13371,0>`, [CIS-4 registry](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=13370&dcontractAddressSubIndex=0) `<13370,0>`, [Agent Registry](https://testnet.ccdscan.io/?dcount=1&dentity=contract&dcontractAddressIndex=12802&dcontractAddressSubIndex=0) `<12802,0>`; `pnpm e2e` on testnet: both purchases paid with two signatures, every attack refused, the audit proof verifies |
 
 ## The problem
 
