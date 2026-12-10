@@ -20,6 +20,8 @@ interface Verdict {
   readonly state: "holds" | "fails" | "none";
   readonly label: string;
   readonly text: string;
+  /** When it was checked: each check shows anew, even when it comes to the same. */
+  readonly at: number;
 }
 
 /** What was said after anchoring, and whether it is a fault. */
@@ -226,7 +228,7 @@ export function Audit({ cordon, openAgents }: { cordon: CordonState; openAgents:
 
   const verify = async (entry: AuditEntry) => {
     setChecking(entry.seq);
-    let verdict: Verdict;
+    let verdict: Omit<Verdict, "at">;
     try {
       const proof = await guardian.auditProof(entry.seq);
       // Checked in this browser, from the entry and the proof alone.
@@ -247,7 +249,7 @@ export function Audit({ cordon, openAgents }: { cordon: CordonState; openAgents:
           }
         : { state: "none", label: "Not checked", text: said(e) };
     }
-    setVerdicts((current) => new Map(current).set(entry.seq, verdict));
+    setVerdicts((current) => new Map(current).set(entry.seq, { ...verdict, at: Date.now() }));
     setChecking(null);
   };
 
@@ -368,19 +370,23 @@ export function Audit({ cordon, openAgents }: { cordon: CordonState; openAgents:
                     entry={entry}
                     reading={readings.get(entry.seq) ?? read(entry, isPending(entry, pending))}
                     agent={names.get(entry.mandateId)}
+                    // A proof that holds stays holding: nothing more to check.
                     action={
-                      <Button
-                        tone="line"
-                        size="sm"
-                        busy={checking === entry.seq}
-                        onClick={() => verify(entry)}
-                      >
-                        Verify proof
-                      </Button>
+                      verdict?.state === "holds" ? undefined : (
+                        <Button
+                          tone="line"
+                          size="sm"
+                          busy={checking === entry.seq}
+                          onClick={() => verify(entry)}
+                        >
+                          {verdict === undefined ? "Verify proof" : "Check again"}
+                        </Button>
+                      )
                     }
                   >
                     {verdict === undefined ? null : (
                       <p
+                        key={verdict.at}
                         role="status"
                         className="flex animate-rise flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]"
                       >
