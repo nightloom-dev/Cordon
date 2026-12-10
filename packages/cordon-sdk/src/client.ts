@@ -96,6 +96,16 @@ export interface MandateDetails {
     readonly privKeyHex: string;
     readonly lockAccount: string;
   };
+  /** The nonce the Guardian accepts next from the lock account; not given by the mock. */
+  readonly nextNonce?: number | null;
+}
+
+/** A visitor's demo session: a sub-mandate, and the token that speaks for it as its principal. */
+export interface DemoSession {
+  readonly mandateId: number;
+  readonly token: string;
+  /** ISO 8601: the mandate stops paying then, and what it did not spend returns. */
+  readonly expiresAt: string;
 }
 
 export class GuardianClient extends Service {
@@ -278,6 +288,27 @@ export class GuardianClient extends Service {
         }
       }
     }
+  }
+
+  // --- demo sessions: the Guardian signs as the principal, for whoever holds the token -----
+
+  /** A sub-mandate of the demo's mandate for this visitor. Too many open is a 429. */
+  demoSessionStart(): Promise<DemoSession> {
+    return this.call("POST", "/api/demo/session", {});
+  }
+
+  demoSessionApprove(session: DemoSession, intentHash: string): Promise<{ readonly ok: true }> {
+    return this.call("POST", `/api/demo/session/${session.mandateId}/approve`, {
+      token: session.token,
+      intentHash,
+    });
+  }
+
+  /** The session's kill switch: its mandate stops and its unspent budget returns. */
+  demoSessionRevoke(session: DemoSession): Promise<{ readonly ok: true }> {
+    return this.call("POST", `/api/demo/session/${session.mandateId}/revoke`, {
+      token: session.token,
+    });
   }
 
   // --- the mock backend only: what a wallet and the contract do on the live one ------------

@@ -14,6 +14,7 @@ import { type Decision, isPending, type Reading, read, requestOf } from "@/lib/d
 import { clock, day, plural, scopeLabels } from "@/lib/format";
 import { Dots, Gauge, LockFigure, LockLegend, THRESHOLD, useTurning } from "./lock";
 import { Record } from "./Record";
+import { Shop } from "./Shop";
 import { Button, CopyButton, cx, Field, Hash, Head, Input, Lamp, Problem, Seq, Tag } from "./ui";
 
 /**
@@ -78,7 +79,7 @@ function Delegate({
   const submit = async () => {
     setBusy(true);
     try {
-      const refused = await principalFor(cordon.health).subDelegate({
+      const refused = await principalFor(cordon.health, cordon.session).subDelegate({
         parentId: parent.id,
         childAgentAccount: "",
         childAgentTokenId: 0,
@@ -172,7 +173,7 @@ function Node({
   const kill = async () => {
     setBusy(true);
     try {
-      await principalFor(cordon.health).revoke(mandate.id);
+      await principalFor(cordon.health, cordon.session).revoke(mandate.id);
       await cordon.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -219,7 +220,7 @@ function Node({
             </span>
             {dead ? null : (
               <div className="ml-auto flex flex-wrap gap-2">
-                {mandate.maxDepthRemaining === 0 ? null : (
+                {mandate.maxDepthRemaining === 0 || cordon.session !== null ? null : (
                   <Button
                     tone="line"
                     aria-expanded={delegating}
@@ -639,7 +640,7 @@ function Consents({
   const approve = async (intentHash: string) => {
     setBusy(intentHash);
     try {
-      await principalFor(cordon.health).approveConsent(intentHash);
+      await principalFor(cordon.health, cordon.session).approveConsent(intentHash);
       await cordon.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -761,6 +762,8 @@ export function Agents({
   return (
     <>
       <Consents agents={agents} cordon={cordon} log={log} pending={pending} />
+      {/* In a demo session the page is the agent as well: it has no other to run it. */}
+      {cordon.session === null ? null : <Shop root={root} cordon={cordon} />}
       <LeakedKey
         root={root}
         cordon={cordon}

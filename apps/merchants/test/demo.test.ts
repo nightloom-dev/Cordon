@@ -50,3 +50,17 @@ it("asks again when a payment answers no open requirement", async () => {
   expect(response.status).toBe(402);
   expect(((await response.json()) as { error: string }).error).toMatch(/no requirement/);
 });
+
+it("sells the same under /demo at a hundredth, and lets a page in a browser read it", async () => {
+  const { merchants } = await mockStack();
+  const asked = async (path: string) => {
+    const response = await merchants.request(path, {
+      headers: { origin: "https://dashboard.example" },
+    });
+    expect(response.status).toBe(402);
+    expect(response.headers.get("access-control-allow-origin")).toBe("*");
+    return ((await response.json()) as { accepts: { amount: string }[] }).accepts[0]?.amount;
+  };
+  expect(await asked("/merchant-a/dataset")).toBe("2000000");
+  expect(await asked("/demo/merchant-a/dataset")).toBe("20000");
+});

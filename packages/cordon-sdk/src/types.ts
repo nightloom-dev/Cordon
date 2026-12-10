@@ -244,6 +244,8 @@ export interface GuardianHealth {
   readonly guardianPubKey: string;
   /** Set by the mock backend only: nothing it reports is on a chain. */
   readonly mock?: boolean;
+  /** The Guardian opens demo sessions: a visitor needs no wallet (`demoSession*`). */
+  readonly demoSessions?: boolean;
 }
 
 export interface CosignRequest {

@@ -107,6 +107,15 @@ CREATE TABLE IF NOT EXISTS consents (
     pay_to TEXT,
     created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS demo_sessions (
+    mandate_id INTEGER PRIMARY KEY,
+    token_hash TEXT NOT NULL,
+    holder_key TEXT NOT NULL,
+    holder_secret TEXT NOT NULL,
+    ip TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    closed INTEGER NOT NULL DEFAULT 0
+);
 "#;
 
 pub struct Db {
@@ -142,6 +151,15 @@ pub struct MandateMeta {
     pub demo_privkey_k2: Option<String>,
     pub create_tx_hash: Option<String>,
     pub root_principal: Option<String>,
+}
+
+/// A visitor's demo session: the sub-mandate it was given (`session.rs`).
+#[derive(Debug, Clone)]
+pub struct DemoSession {
+    pub mandate_id: u64,
+    /// Who asked for it, as the proxy in front reports them.
+    pub ip: String,
+    pub expires_at: u64,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -428,17 +446,62 @@ impl Db {
         })
     }
 
-    /// Demo `k2` private key registered for a holder key (any mandate).
+    /// Demo private key registered for a holder key: the `k2` of any mandate,
+    /// or the key a demo session's credential was issued to.
     pub fn demo_privkey_for_holder(&self, holder_hex: &str) -> Result<Option<String>> {
         self.with(|c| {
             c.query_row(
-                "SELECT demo_privkey_k2 FROM mandates_meta WHERE (agent_pubkey = ?1 OR cis4_holder_key = ?1) AND demo_privkey_k2 IS NOT NULL LIMIT 1",
+                "SELECT demo_privkey_k2 FROM mandates_meta WHERE (agent_pubkey = ?1 OR cis4_holder_key = ?1) AND demo_privkey_k2 IS NOT NULL
+                 UNION ALL SELECT holder_secret FROM demo_sessions WHERE holder_key = ?1 LIMIT 1",
                 [holder_hex],
                 |r| r.get(0),
             )
             .optional()
         })
         .map(|o| o.flatten())
+    }
+
+    // --- demo sessions ------------------------------------------------------
+
+    pub fn insert_demo_session(&self, s: &DemoSession, token_hash: &str, holder_key: &str, holder_secret: &str) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "INSERT INTO demo_sessions (mandate_id, token_hash, holder_key, holder_secret, ip, expires_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![s.mandate_id as i64, token_hash, holder_key, holder_secret, s.ip, s.expires_at as i64],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// SHA-256 (hex) of the token that speaks for a session's mandate.
+    pub fn demo_session_token_hash(&self, mandate_id: u64) -> Result<Option<String>> {
+        self.with(|c| {
+            c.query_row("SELECT token_hash FROM demo_sessions WHERE mandate_id = ?1", [mandate_id as i64], |r| r.get(0))
+                .optional()
+        })
+    }
+
+    /// Sessions whose mandate still holds its share of the parent's budget.
+    pub fn open_demo_sessions(&self) -> Result<Vec<DemoSession>> {
+        self.with(|c| {
+            c.prepare("SELECT mandate_id, ip, expires_at FROM demo_sessions WHERE closed = 0")?
+                .query_map([], |r| Ok(DemoSession { mandate_id: u(r.get(0)?), ip: r.get(1)?, expires_at: u(r.get(2)?) }))?
+                .collect()
+        })
+    }
+
+    pub fn close_demo_session(&self, mandate_id: u64) -> Result<()> {
+        self.with(|c| c.execute("UPDATE demo_sessions SET closed = 1 WHERE mandate_id = ?1", [mandate_id as i64]))?;
+        Ok(())
+    }
+
+    /// Every mandate that is or was a demo session: left out of its parent's tree.
+    pub fn demo_session_ids(&self) -> Result<std::collections::HashSet<u64>> {
+        self.with(|c| {
+            c.prepare("SELECT mandate_id FROM demo_sessions")?
+                .query_map([], |r| Ok(u(r.get(0)?)))?
+                .collect()
+        })
     }
 
     // --- reservations -------------------------------------------------------

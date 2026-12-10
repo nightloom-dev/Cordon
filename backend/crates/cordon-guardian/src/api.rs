@@ -6,7 +6,7 @@ use crate::cosign::{self, CosignRequest};
 use crate::error::{ApiError, ApiResult};
 use crate::flows::{self, mandate_json};
 use crate::state::AppState;
-use crate::{attack, dev};
+use crate::{attack, dev, session};
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -74,6 +74,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/credentials/:file", get(credential_meta));
     if state.world.is_some() {
         r = r.merge(dev::routes());
+    }
+    if state.settings.demo_sessions.is_some() {
+        r = r.merge(session::routes());
     }
     r.layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
@@ -183,7 +186,8 @@ struct MandatesQuery {
 }
 
 /// A mandate with its sub-mandates nested in `children` (`MandateView`);
-/// `childIds` keeps their ids.
+/// `childIds` keeps their ids. Demo sessions are left out: each is its
+/// visitor's, read by its own id, and there may be hundreds of them.
 pub fn mandate_tree<'a>(
     s: &'a AppState,
     view: &'a cordon_core::mandate::MandateView,
@@ -191,13 +195,15 @@ pub fn mandate_tree<'a>(
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ApiResult<Value>> + Send + 'a>> {
     Box::pin(async move {
         let mut v = mandate_json(s, view, cache).await;
+        let sessions = s.db.demo_session_ids()?;
+        let shown: Vec<u64> = view.children.iter().copied().filter(|id| !sessions.contains(id)).collect();
         let mut kids = vec![];
-        for id in &view.children {
+        for id in &shown {
             if let Some(child) = s.mandates.get_mandate(*id).await? {
                 kids.push(mandate_tree(s, &child, &mut *cache).await?);
             }
         }
-        v["childIds"] = json!(view.children);
+        v["childIds"] = json!(shown);
         v["children"] = Value::Array(kids);
         Ok(v)
     })

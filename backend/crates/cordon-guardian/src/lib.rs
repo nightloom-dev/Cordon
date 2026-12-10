@@ -15,6 +15,7 @@ pub mod dev;
 pub mod error;
 pub mod events;
 pub mod flows;
+pub mod session;
 pub mod state;
 
 pub use api::router;
@@ -35,11 +36,12 @@ pub fn port_from_env() -> u16 {
         .unwrap_or(DEFAULT_PORT)
 }
 
-/// Bind and serve until the process ends. Starts the auto-anchor task and
-/// the reservation sweeper.
+/// Bind and serve until the process ends. Starts the auto-anchor task, the
+/// reservation sweeper and, with demo sessions on, theirs.
 pub async fn serve(state: Arc<AppState>, addr: SocketAddr) -> anyhow::Result<()> {
     audit_log::spawn_auto_anchor(state.clone());
     spawn_reservation_sweeper(state.clone());
+    session::spawn_sweeper(state.clone());
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!("cordon-guardian listening on http://{addr} ({} ledger)", state.ledger.kind());
     axum::serve(listener, router(state)).await?;

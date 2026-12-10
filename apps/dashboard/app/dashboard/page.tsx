@@ -5,6 +5,7 @@ import { Agents } from "@/components/Agents";
 import { Allowance } from "@/components/Allowance";
 import { Audit } from "@/components/Audit";
 import { Counter, Overview } from "@/components/Overview";
+import { SessionBar } from "@/components/Session";
 import { Toasts } from "@/components/Toasts";
 import { cx, Lamp, Logo } from "@/components/ui";
 import { type CordonState, flatten, useCordon } from "@/lib/cordon";
@@ -233,6 +234,8 @@ export default function Page() {
             </div>
           </div>
         )}
+
+        <SessionBar cordon={cordon} onStarted={() => open("agents")} />
 
         {loading ? (
           <Loading />

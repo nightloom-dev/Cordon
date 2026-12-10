@@ -548,6 +548,18 @@ async fn evaluate(state: &AppState, req: &CosignRequest, ctx: &mut DecisionConte
         return Err(rej(RejectCode::AgentSignatureInvalid, "k2 signature does not verify over the V1 sign digest"));
     }
     let lineage = state.mandates.lineage(&view).await?;
+    // The contract lets anyone write a mandate that names somebody else's
+    // Lock Account, and a sub-mandate under it on that account's public `k2`.
+    // What binds an account to its principal's mandate is the credential this
+    // Guardian issued to the account's `k2`: a key holds one, for one mandate,
+    // and only that mandate and those below it spend from the account.
+    let owner = state.db.credential(&hex::encode(k2_pub)).map_err(internal)?.map(|c| c.mandate_id);
+    if !owner.is_some_and(|id| lineage.iter().any(|v| v.node.id == id)) {
+        return Err(rej(
+            RejectCode::SenderMismatch,
+            format!("Lock Account {lock_s} is not this mandate's to spend from: its agent key was registered for another"),
+        ));
+    }
     if !lineage.iter().any(|v| v.node.cis4_holder_key.0 == k2_pub) {
         return Err(rej(
             RejectCode::AgentSignatureInvalid,

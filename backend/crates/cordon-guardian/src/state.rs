@@ -48,6 +48,19 @@ pub struct Settings {
     pub public_url: String,
     /// Identity providers accepted by V&A.
     pub va_identity_providers: Vec<u32>,
+    /// Demo sessions (`GUARDIAN_DEMO_SESSIONS`), when they are on.
+    pub demo_sessions: Option<DemoSessions>,
+}
+
+/// A visitor without a wallet gets a sub-mandate of `parent` to try (`session.rs`).
+#[derive(Debug, Clone, Copy)]
+pub struct DemoSessions {
+    /// The mandate the sessions hang under (`DEMO_MANDATE_ID`). The Guardian's
+    /// account has to be its root principal: it signs for the visitor.
+    pub parent: u64,
+    /// A session's budget in atomic units (`GUARDIAN_DEMO_SESSION_CAP`). Its
+    /// other limits keep the ratios of the 3-minute demo.
+    pub cap: u64,
 }
 
 fn env_u64(name: &str, default: u64) -> u64 {
@@ -63,14 +76,22 @@ fn env_bool(name: &str) -> Option<bool> {
 impl Settings {
     pub fn from_env(cfg: &Config) -> Self {
         let memory = cfg.ledger == cordon_core::config::LedgerKind::Memory;
+        let expose_demo_keys = env_bool("GUARDIAN_EXPOSE_DEMO_KEYS").unwrap_or(memory || cfg.is_testnet());
         Settings {
+            // A session's agent signs in the visitor's browser with the published `k2`.
+            demo_sessions: env_bool("GUARDIAN_DEMO_SESSIONS")
+                .filter(|on| *on && expose_demo_keys)
+                .map(|_| DemoSessions {
+                    parent: env_u64("DEMO_MANDATE_ID", 1),
+                    cap: env_u64("GUARDIAN_DEMO_SESSION_CAP", 500_000),
+                }),
             max_expiry_secs: env_u64("GUARDIAN_MAX_EXPIRY_SECS", 60),
             clock_skew_secs: env_u64("GUARDIAN_CLOCK_SKEW_SECS", 5),
             consent_ttl_ms: env_u64("GUARDIAN_CONSENT_TTL_SECS", 900) * 1000,
             reservation_grace_ms: env_u64("GUARDIAN_RESERVATION_GRACE_SECS", 120) * 1000,
             allow_demo_attest: env_bool("GUARDIAN_ALLOW_DEMO_ATTEST").unwrap_or(memory),
             anchor_interval_secs: env_u64("GUARDIAN_ANCHOR_INTERVAL_SECS", if memory { 0 } else { 300 }),
-            expose_demo_keys: env_bool("GUARDIAN_EXPOSE_DEMO_KEYS").unwrap_or(memory || cfg.is_testnet()),
+            expose_demo_keys,
             public_url: std::env::var("GUARDIAN_PUBLIC_URL")
                 .ok()
                 .filter(|s| !s.trim().is_empty())
@@ -346,6 +367,8 @@ impl AppState {
             // The SDK's flag for a backend whose chain is not a real one: on
             // it, the Guardian plays the principal (`/mock/*`, approve, revoke).
             "mock": self.world.is_some(),
+            // A visitor may start a demo session: the dashboard needs no wallet for it.
+            "demoSessions": self.settings.demo_sessions.is_some(),
         })
     }
 }

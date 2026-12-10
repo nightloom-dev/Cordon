@@ -326,3 +326,169 @@ async fn zk_prove_verify_and_badge_endpoints() {
     assert_eq!(st, StatusCode::OK, "{cm:#}");
     assert_eq!(cm["mandateId"], 1);
 }
+
+// ---------------------------------------------------------------------------
+// Demo sessions
+// ---------------------------------------------------------------------------
+
+/// A Guardian with demo sessions on, each with `cap` to spend.
+fn setup_sessions(cap: u64) -> Env {
+    use cordon_guardian::state::{DemoSessions, Settings};
+    let mut cfg = Config::from_current_env().unwrap();
+    cfg.internal_token = "test-internal-token".into();
+    let world = DemoWorld::build(cfg).unwrap();
+    let mut settings = Settings::from_env(&world.cfg);
+    settings.demo_sessions = Some(DemoSessions { parent: 1, cap });
+    let mut parts = world.guardian_parts(Db::in_memory().unwrap(), settings);
+    parts.world = Some(world.clone());
+    let state = AppState::new(parts);
+    Env { app: router(state.clone()), state, world }
+}
+
+async fn open_session(env: &Env) -> (StatusCode, Value) {
+    call(&env.app, "POST", "/api/demo/session", None).await
+}
+
+#[tokio::test]
+async fn demo_session_flow() {
+    // The whole of the parent's budget, so the demo's prices fit the session.
+    let env = setup_sessions(50 * EUDEMO);
+    let (st, _) = open_session(&env).await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "no parent mandate yet");
+    let (st, m) = call(&env.app, "POST", "/api/dev/mandates", Some(json!({}))).await;
+    assert_eq!(st, StatusCode::OK, "{m:#}");
+    let (_, h) = call(&env.app, "GET", "/health", None).await;
+    assert_eq!(h["demoSessions"], true);
+
+    let (st, s) = open_session(&env).await;
+    assert_eq!(st, StatusCode::OK, "{s:#}");
+    let id = s["mandateId"].as_u64().unwrap();
+    let token = s["token"].as_str().unwrap().to_string();
+    let at = |path: &str| format!("/api/demo/session/{id}/{path}");
+
+    // The session is its visitor's: the parent's tree does not list it.
+    let (_, list) = call(&env.app, "GET", "/api/mandates", None).await;
+    assert_eq!(list["mandates"][0]["children"], json!([]), "{list:#}");
+    let (st, g) = call(&env.app, "GET", &format!("/api/mandates/{id}"), None).await;
+    assert_eq!(st, StatusCode::OK, "{g:#}");
+    assert_eq!(g["mandate"]["parentId"], 1);
+    assert_eq!(g["mandate"]["registered"], true);
+    assert_eq!(g["mandate"]["maxPerTx"], (20 * EUDEMO).to_string());
+    assert_eq!(g["mandate"]["humanConsentThreshold"], (15 * EUDEMO).to_string());
+    assert_eq!(g["credentialStatus"], "Active");
+    // Its agent signs with the Lock Account's k2, not with the session's holder key.
+    assert_eq!(g["leakedKeyDemo"]["pubKeyHex"], hex::encode(env.world.k2.public()), "{g:#}");
+
+    // It buys within its limits, and proves the principal's age with its own credential.
+    let p = purchase(&env, "/merchant-a/dataset", id, json!({})).await;
+    assert_eq!(p["ok"], true, "{p:#}");
+    let p = purchase(&env, "/merchant-b/wine", id, json!({})).await;
+    assert_eq!(p["ok"], true, "{p:#}");
+
+    // The published key alone moves nothing from a session either.
+    let (st, a) = call(
+        &env.app,
+        "POST",
+        "/api/attack/leaked-key",
+        Some(json!({ "mandateId": id, "amount": "5000000", "attackType": "single_sig_transfer" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{a:#}");
+    assert_eq!(a["errorCode"], "THRESHOLD_NOT_MET", "{a:#}");
+
+    // Above its threshold a purchase waits, and only the session's token approves it.
+    let r = purchase(&env, "/merchant-b/premium-case", id, json!({})).await;
+    assert_eq!(reject_code(&r), "HumanConsentRequired", "{r:#}");
+    let intent = r["denied"]["pendingConsent"]["intentHash"].as_str().unwrap().to_string();
+    let (st, _) = call(&env.app, "POST", &at("approve"), Some(json!({ "token": "guess", "intentHash": intent }))).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    let (st, _) = call(&env.app, "POST", "/api/demo/session/1/approve", Some(json!({ "token": token, "intentHash": intent }))).await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "the parent is not a session");
+    let (st, c) = call(&env.app, "POST", &at("approve"), Some(json!({ "token": token, "intentHash": intent }))).await;
+    assert_eq!(st, StatusCode::OK, "{c:#}");
+    let p = purchase(&env, "/merchant-b/premium-case", id, json!({})).await;
+    assert_eq!(p["ok"], true, "{p:#}");
+    assert_eq!(lock_balance(&env).await, 18 * EUDEMO);
+
+    // The kill switch is the token's as well; what was not spent goes back to the parent.
+    let (st, _) = call(&env.app, "POST", &at("revoke"), Some(json!({ "token": "guess" }))).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    let (st, rv) = call(&env.app, "POST", &at("revoke"), Some(json!({ "token": token }))).await;
+    assert_eq!(st, StatusCode::OK, "{rv:#}");
+    assert_eq!(rv["revokedMandates"], json!([id]), "{rv:#}");
+    let r = purchase(&env, "/merchant-a/dataset", id, json!({})).await;
+    assert_eq!(reject_code(&r), "MandateOrAncestorRevoked", "{r:#}");
+    let (_, g) = call(&env.app, "GET", "/api/mandates/1", None).await;
+    assert_eq!(g["mandate"]["reservedToChildren"], (32 * EUDEMO).to_string(), "{g:#}");
+    assert_eq!(g["mandate"]["effectiveRevoked"], false);
+}
+
+#[tokio::test]
+async fn demo_sessions_are_limited_and_swept() {
+    let env = setup_sessions(EUDEMO);
+    let (st, m) = call(&env.app, "POST", "/api/dev/mandates", Some(json!({}))).await;
+    assert_eq!(st, StatusCode::OK, "{m:#}");
+    for _ in 0..2 {
+        let (st, s) = open_session(&env).await;
+        assert_eq!(st, StatusCode::OK, "{s:#}");
+    }
+    // The third from one address has to wait.
+    let (st, s) = open_session(&env).await;
+    assert_eq!(st, StatusCode::TOO_MANY_REQUESTS, "{s:#}");
+    assert_eq!(s["code"], "DEMO_BUSY");
+    let (_, g) = call(&env.app, "GET", "/api/mandates/1", None).await;
+    assert_eq!(g["mandate"]["reservedToChildren"], (2 * EUDEMO).to_string(), "{g:#}");
+
+    // An hour on, the sweep closes both and the parent has its budget back.
+    env.world.ledger.advance_time(61 * 60 * 1000);
+    assert_eq!(cordon_guardian::session::sweep(&env.state).await, 2);
+    let (_, g) = call(&env.app, "GET", "/api/mandates/1", None).await;
+    assert_eq!(g["mandate"]["reservedToChildren"], "0", "{g:#}");
+    assert_eq!(cordon_guardian::session::sweep(&env.state).await, 0);
+    let (st, s) = open_session(&env).await;
+    assert_eq!(st, StatusCode::OK, "{s:#}");
+}
+
+/// The contract lets anyone write a mandate over somebody else's Lock Account.
+/// With the published `k2` that must not be a way around the owner's limits.
+#[tokio::test]
+async fn a_strangers_mandate_does_not_spend_from_the_lock_account() {
+    use cordon_guardian::demo::{demo_key, DemoMandateParams};
+    let env = setup();
+    let (st, m) = call(&env.app, "POST", "/api/dev/mandates", Some(json!({}))).await;
+    assert_eq!(st, StatusCode::OK, "{m:#}");
+    let w = &env.world;
+
+    // A second root on the same account and the same agent key.
+    let (twin, _) = w.create_mandate(&DemoMandateParams::default()).unwrap();
+    let r = purchase(&env, "/merchant-a/dataset", twin, json!({})).await;
+    assert_eq!(reject_code(&r), "SENDER_MISMATCH", "{r:#}");
+
+    // A root on a key of the stranger's own, and under it a sub-mandate on the account's k2.
+    let own = cordon_core::tx::IndexedKey::new(0, 2, demo_key("stranger"));
+    let (root, _) = w
+        .create_mandate(&DemoMandateParams { lock: Some((w.lock_account, own)), ..Default::default() })
+        .unwrap();
+    let out = w
+        .sub_delegate(
+            w.principal.address,
+            root,
+            w.orchestrator.address,
+            w.orchestrator_token_id,
+            w.k2.public(),
+            10 * EUDEMO,
+            5 * EUDEMO,
+            1,
+            env.state.now_ms() + 3_600_000,
+        )
+        .unwrap();
+    assert!(out.success, "{out:?}");
+    let below: u64 = cordon_core::mandate::from_return(&hex::decode(out.return_value.unwrap()).unwrap()).unwrap();
+    let r = purchase(&env, "/merchant-a/dataset", below, json!({})).await;
+    assert_eq!(reject_code(&r), "SENDER_MISMATCH", "{r:#}");
+
+    // The owner's mandate still pays, and nothing else left the account.
+    let p = purchase(&env, "/merchant-a/dataset", 1, json!({})).await;
+    assert_eq!(p["ok"], true, "{p:#}");
+    assert_eq!(lock_balance(&env).await, 48 * EUDEMO);
+}

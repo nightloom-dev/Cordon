@@ -4,7 +4,9 @@
 import {
   type AuditAnchor,
   type AuditEntry,
+  CordonApiError,
   type CreateMandateParams,
+  type DemoSession,
   GuardianClient,
   type GuardianEvent,
   type GuardianHealth,
@@ -14,6 +16,7 @@ import {
   type SubDelegateParams,
 } from "@cordon/sdk/browser";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { currentSession, setSession, useSession } from "./session";
 import { walletPrincipal } from "./wallet";
 
 export const guardian = new GuardianClient({
@@ -50,11 +53,17 @@ export interface CordonState {
   readonly lastEvent: GuardianEvent | null;
   /** Why the Guardian could not be read, when it could not. */
   readonly error: string | null;
+  /**
+   * The visitor's demo session, when they are in one: `roots` is then its one mandate, and
+   * the log that mandate's.
+   */
+  readonly session: DemoSession | null;
   readonly refresh: () => Promise<void>;
 }
 
 export function useCordon(): CordonState {
-  const [state, setState] = useState<Omit<CordonState, "refresh" | "lastEvent">>({
+  const session = useSession();
+  const [state, setState] = useState<Omit<CordonState, "refresh" | "lastEvent" | "session">>({
     health: null,
     roots: [],
     details: new Map(),
@@ -78,7 +87,26 @@ export function useCordon(): CordonState {
       try {
         do {
           again.current = false;
+          // As it is stored now: a reading under way must not go by an older render.
+          const own = currentSession();
           try {
+            if (own !== null) {
+              // A session shows its own mandate and log: the rest are other visitors'.
+              const [health, mine, audit] = await Promise.all([
+                guardian.health(),
+                guardian.mandate(own.mandateId),
+                guardian.audit({ limit: 100, mandateId: own.mandateId }),
+              ]);
+              setState({
+                health,
+                roots: [mine.mandate],
+                details: new Map([[mine.mandate.id, mine]]),
+                entries: audit.entries,
+                latestAnchor: audit.latestAnchor,
+                error: null,
+              });
+              continue;
+            }
             const [health, roots, audit] = await Promise.all([
               guardian.health(),
               guardian.mandates(),
@@ -95,6 +123,12 @@ export function useCordon(): CordonState {
               error: null,
             });
           } catch (error) {
+            if (own !== null && error instanceof CordonApiError && error.status === 404) {
+              // The Guardian no longer knows the session's mandate: there is none to be in.
+              setSession(null);
+              again.current = true;
+              continue;
+            }
             setState((previous) => ({
               ...previous,
               error: error instanceof Error ? error.message : String(error),
@@ -128,7 +162,14 @@ export function useCordon(): CordonState {
     return () => stop.abort();
   }, [refresh]);
 
-  return { ...state, lastEvent, refresh };
+  // Taking a session up, or leaving it, changes what there is to read.
+  const mandateId = session?.mandateId;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again when the session changes.
+  useEffect(() => {
+    void refresh();
+  }, [mandateId, refresh]);
+
+  return { ...state, lastEvent, session, refresh };
 }
 
 /**
@@ -142,10 +183,27 @@ export interface Principal {
   revoke(mandateId: number): Promise<void>;
 }
 
-export function principalFor(health: GuardianHealth | null): Principal {
+export function principalFor(
+  health: GuardianHealth | null,
+  session: DemoSession | null = null,
+): Principal {
   if (health === null) {
     const refuse = () => Promise.reject(new Error("The Guardian is not reachable."));
     return { createMandate: refuse, subDelegate: refuse, approveConsent: refuse, revoke: refuse };
+  }
+  if (session !== null) {
+    // The Guardian signs as the principal for whoever holds the session's token.
+    const given = "A demo session comes with its allowance and one agent.";
+    return {
+      createMandate: () => Promise.reject(new Error(given)),
+      subDelegate: async () => `${given} Delegating takes an allowance of your own.`,
+      approveConsent: async (intentHash) => {
+        await guardian.demoSessionApprove(session, intentHash);
+      },
+      revoke: async () => {
+        await guardian.demoSessionRevoke(session);
+      },
+    };
   }
   if (health.mock !== true) {
     return walletPrincipal(guardian, health);

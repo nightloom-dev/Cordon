@@ -48,8 +48,9 @@ fn default_attack() -> String {
 }
 
 /// The leaked agent key: the demo key registered with the mandate, or
-/// `DEMO_AGENT_K2_PRIVKEY_HEX`, provided it is the mandate's holder key.
-fn leaked_k2(state: &AppState, mandate_id: u64, holder: [u8; 32]) -> ApiResult<IndexedKey> {
+/// `DEMO_AGENT_K2_PRIVKEY_HEX`, provided it is the mandate's holder key or
+/// (a sub-mandate spends from its parent's Lock Account) that account's key 2.
+fn leaked_k2(state: &AppState, mandate_id: u64, holder: [u8; 32], lock_k2: Option<[u8; 32]>) -> ApiResult<IndexedKey> {
     let mut candidates = vec![];
     if let Some(m) = state.db.mandate_meta(mandate_id)? {
         if let Some(k) = m.demo_privkey_k2 {
@@ -64,7 +65,7 @@ fn leaked_k2(state: &AppState, mandate_id: u64, holder: [u8; 32]) -> ApiResult<I
     }
     for c in candidates {
         if let Ok(k) = IndexedKey::from_secret_hex(0, 2, &c) {
-            if k.public() == holder {
+            if k.public() == holder || Some(k.public()) == lock_k2 {
                 return Ok(k);
             }
         }
@@ -127,7 +128,8 @@ pub async fn leaked_key(state: &AppState, req: AttackRequest) -> ApiResult<Value
     let node = view.node.clone();
     let lock = node.lock_account;
     let lock_s = fmt_account(&lock);
-    let k2 = leaked_k2(state, node.id, node.cis4_holder_key.0)?;
+    let lock_k2 = state.ledger.account(&lock).await.ok().and_then(|a| a.access.key(0, 2).copied());
+    let k2 = leaked_k2(state, node.id, node.cis4_holder_key.0, lock_k2)?;
     let attacker = match &req.attacker_address {
         Some(a) if !a.trim().is_empty() => {
             parse_account(a).map_err(|e| ApiError::bad_request(format!("attackerAddress: {e}")))?

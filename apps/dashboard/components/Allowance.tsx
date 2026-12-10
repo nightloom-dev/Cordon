@@ -1,6 +1,6 @@
 "use client";
 
-import { SCOPE } from "@cordon/sdk/browser";
+import { type MandateView, SCOPE } from "@cordon/sdk/browser";
 import { QRCodeSVG } from "qrcode.react";
 import { type ReactNode, useEffect, useState } from "react";
 import { type CordonState, euros, guardian, principalFor, toUnits } from "@/lib/cordon";
@@ -245,6 +245,42 @@ function Step({
   );
 }
 
+/** A demo session's allowance: issued with the session, so shown and not set. */
+function Given({ mandate }: { mandate: MandateView }) {
+  const whole = (units: string) => Number(units) / 1_000_000;
+  const limits: Limits = {
+    total: whole(mandate.totalCap),
+    perPurchase: whole(mandate.maxPerTx),
+    daily: whole(mandate.dailyLimit),
+    askAbove: whole(mandate.humanConsentThreshold),
+    days: 0,
+  };
+  const until = Date.parse(mandate.expiry);
+  return (
+    <div className="mt-12 grid items-start gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_400px]">
+      <section className="border-rule border-t pt-7 pb-4">
+        <h2 className="caps text-[clamp(26px,3vw,36px)] text-ivory leading-none tracking-[0.01em]">
+          Issued with your demo session
+        </h2>
+        <p className="mt-4 max-w-[620px] text-pretty text-[15px] text-steel leading-relaxed">
+          In a demo session the allowance is set for you: a share of the demo's own, handed to your
+          agent as a sub-mandate. With a Concordium wallet and the ID app you would confirm who you
+          are and set these limits yourself; the Guardian enforces them the same way.
+        </p>
+        <Terms
+          limits={limits}
+          scope={mandate.allowedScopeMask}
+          verifiedOnly={mandate.requireVerifiedMerchant}
+          until={until}
+        />
+      </section>
+      <aside className="pb-4 lg:sticky lg:top-24">
+        <Rating limits={limits} until={until} />
+      </aside>
+    </div>
+  );
+}
+
 export function Allowance({ cordon, onIssued }: { cordon: CordonState; onIssued: () => void }) {
   const [session, setSession] = useState<Session | null>(null);
   const [limits, setLimits] = useState<Limits>({
@@ -301,7 +337,7 @@ export function Allowance({ cordon, onIssued }: { cordon: CordonState; onIssued:
     setBusy(true);
     setError(null);
     try {
-      await principalFor(cordon.health).createMandate({
+      await principalFor(cordon.health, cordon.session).createMandate({
         principalAccount: "",
         totalCap: toUnits(limits.total),
         maxPerTx: toUnits(limits.perPurchase),
@@ -333,6 +369,9 @@ export function Allowance({ cordon, onIssued }: { cordon: CordonState; onIssued:
         : null;
   const until = now === null ? null : now + limits.days * 86_400_000;
   const existing = cordon.roots.at(-1);
+  if (cordon.session !== null && existing !== undefined) {
+    return <Given mandate={existing} />;
+  }
 
   const amount = (key: keyof Limits, label: string, hint?: string) => (
     <Field label={label} {...(hint === undefined ? {} : { hint })}>

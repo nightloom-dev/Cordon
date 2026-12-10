@@ -48,6 +48,22 @@ repository root, the end-to-end demo runs against it (21 checks).
 Other commands: `cordon keygen`, `cordon attack-leaked-key --mandate <id>`,
 `cordon migrate --pll --mandate <id>`; `cordon --help` lists them all.
 
+## Demo sessions
+
+With `GUARDIAN_DEMO_SESSIONS=true` a visitor needs no wallet: `POST /api/demo/session` gives
+them a sub-mandate of `DEMO_MANDATE_ID` on a holder key of its own, with
+`GUARDIAN_DEMO_SESSION_CAP` to spend (0.50 by default) for an hour, and a token. The dashboard
+keeps the token and shows that mandate only; its agent runs in the page, signing with the lock
+account's published `k2`, and buys from the merchants under `/demo`, where everything costs a
+hundredth. Approving a held purchase and the kill switch go to
+`/api/demo/session/:id/approve` and `/revoke` with the token, and the Guardian sends
+`approve_consent` and `revoke_branch` itself.
+
+This is a guided demo, not self-custody: it works only where the Guardian's account is the root
+principal of the demo's mandate. Twenty sessions are open at most, two for one address
+(the last hop of `X-Forwarded-For`); a session that ends or lapses is revoked and its unspent
+budget reclaimed for the parent (`session.rs`).
+
 ## Tests
 
 ```bash

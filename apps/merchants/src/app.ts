@@ -27,6 +27,7 @@ import {
   zkChallenge,
 } from "@cordon/sdk";
 import { type Context, Hono } from "hono";
+import { cors } from "hono/cors";
 import { hostedCard, registeredCard } from "./cards.ts";
 import { badgeOf, cardUrl, type Registry, SLUGS, type Slug, servedCard } from "./registry.ts";
 
@@ -53,6 +54,12 @@ interface Offer {
 
 /** How long a 402's requirement stands. */
 const TIMEOUT_SECONDS = 60;
+/**
+ * Every offer is also sold under this path at a hundredth of its price: what the budget of a
+ * demo session buys (the Guardian's `GUARDIAN_DEMO_SESSION_CAP`), with the same checks.
+ */
+export const DEMO_PREFIX = "/demo";
+const DEMO_DIVISOR = 100n;
 const ADULT_IN_EU: readonly RequiredStatement[] = [
   { attribute: "principalAgeOver18", eq: true },
   { attribute: "principalEuResident", eq: true },
@@ -63,6 +70,14 @@ export function createMerchants(options: MerchantsOptions): Hono {
   const now = options.now ?? Date.now;
   const tokenId = options.tokenId ?? "EUDemo";
   const app = new Hono();
+  // A page may pay from the browser: the payment goes in a header, the receipt comes in one.
+  app.use(
+    cors({
+      origin: "*",
+      allowHeaders: [PAYMENT_HEADER, LEGACY_PAYMENT_HEADER, "content-type"],
+      exposeHeaders: [PAYMENT_REQUIRED_HEADER, PAYMENT_RESPONSE_HEADER],
+    }),
+  );
   /** Requirements sent with a 402 and not yet paid, by their canonical JSON. */
   const issued = new Map<string, number>();
   let feePayer: string | undefined;
@@ -171,9 +186,23 @@ export function createMerchants(options: MerchantsOptions): Hono {
     return { paid: payment };
   }
 
-  const priced = (offer: Offer, product: (c: Context) => unknown) => async (c: Context) => {
-    const outcome = await charge(c, offer);
-    return "answer" in outcome ? outcome.answer : c.json(product(c) as object);
+  /** Sells `offer` at `path`, and its hundredth under the demo's prefix. */
+  const sell = (
+    method: "get" | "post",
+    path: string,
+    offer: Offer,
+    product: (offer: Offer) => unknown,
+  ) => {
+    const cheap = { ...offer, amount: String(BigInt(offer.amount) / DEMO_DIVISOR) };
+    for (const [at, each] of [
+      [path, offer],
+      [`${DEMO_PREFIX}${path}`, cheap],
+    ] as const) {
+      app[method](at, async (c) => {
+        const outcome = await charge(c, each);
+        return "answer" in outcome ? outcome.answer : c.json(product(each) as object);
+      });
+    }
   };
   const receipt = (offer: Offer) => `${formatAmount(offer.amount)} ${tokenId}`;
 
@@ -185,6 +214,8 @@ export function createMerchants(options: MerchantsOptions): Hono {
       cards: SLUGS.map((slug) => cardUrl(registry, slug)),
       paid: ["/merchant-a/dataset", "/merchant-b/wine", "/merchant-b/premium-case"],
       rogue: ["/rogue/unverified", "/rogue/tampered-card", "/rogue/sybil-clone"],
+      // The same six at a hundredth of the price, for demo sessions.
+      demo: DEMO_PREFIX,
     }),
   );
 
@@ -237,24 +268,21 @@ export function createMerchants(options: MerchantsOptions): Hono {
     payTo: agent("merchant-a").wallet,
     description: "Market dataset: euro stablecoin payment volumes",
   };
-  app.get(
-    "/merchant-a/dataset",
-    priced(dataset, () => ({
-      merchant: "Verified Data Desk",
-      paid: receipt(dataset),
-      dataset: {
-        title: "Euro stablecoin payment volumes by sector",
-        note: "Synthetic figures, made for the demo.",
-        unit: "EUR million per month",
-        rows: [
-          { sector: "Data and APIs", volume: 41.2, change: 0.18 },
-          { sector: "Compute", volume: 33.7, change: 0.11 },
-          { sector: "Regulated goods", volume: 12.9, change: 0.07 },
-          { sector: "Travel", volume: 8.4, change: -0.02 },
-        ],
-      },
-    })),
-  );
+  sell("get", "/merchant-a/dataset", dataset, (sold) => ({
+    merchant: "Verified Data Desk",
+    paid: receipt(sold),
+    dataset: {
+      title: "Euro stablecoin payment volumes by sector",
+      note: "Synthetic figures, made for the demo.",
+      unit: "EUR million per month",
+      rows: [
+        { sector: "Data and APIs", volume: 41.2, change: 0.18 },
+        { sector: "Compute", volume: 33.7, change: 0.11 },
+        { sector: "Regulated goods", volume: 12.9, change: 0.07 },
+        { sector: "Travel", volume: 8.4, change: -0.02 },
+      ],
+    },
+  }));
 
   const wine: Offer = {
     amount: "12000000",
@@ -264,76 +292,70 @@ export function createMerchants(options: MerchantsOptions): Hono {
     statements: ADULT_IN_EU,
     description: "A case of wine, for a buyer over 18 and resident in the EU",
   };
-  app.post(
-    "/merchant-b/wine",
-    priced(wine, () => ({
-      merchant: "VinoVeritas EU",
-      paid: receipt(wine),
-      order: {
-        id: `VV-${randomHex(4).toUpperCase()}`,
-        item: "Mixed case, six bottles",
-        // What the shop learned of the buyer: two facts, proven, and nothing else.
-        buyerProved: ["over 18", "resident in the EU"],
-      },
-    })),
-  );
+  sell("post", "/merchant-b/wine", wine, (sold) => ({
+    merchant: "VinoVeritas EU",
+    paid: receipt(sold),
+    order: {
+      id: `VV-${randomHex(4).toUpperCase()}`,
+      item: "Mixed case, six bottles",
+      // What the shop learned of the buyer: two facts, proven, and nothing else.
+      buyerProved: ["over 18", "resident in the EU"],
+    },
+  }));
 
   const premium: Offer = {
     ...wine,
     amount: "18000000",
     description: "A premium case of wine: above what an agent may spend unasked",
   };
-  app.get(
-    "/merchant-b/premium-case",
-    priced(premium, () => ({
-      merchant: "VinoVeritas EU",
-      paid: receipt(premium),
-      order: {
-        id: `VV-${randomHex(4).toUpperCase()}`,
-        item: "Premium case, six bottles",
-        buyerProved: ["over 18", "resident in the EU"],
-      },
-    })),
-  );
+  sell("get", "/merchant-b/premium-case", premium, (sold) => ({
+    merchant: "VinoVeritas EU",
+    paid: receipt(sold),
+    order: {
+      id: `VV-${randomHex(4).toUpperCase()}`,
+      item: "Premium case, six bottles",
+      buyerProved: ["over 18", "resident in the EU"],
+    },
+  }));
 
   // --- the rogue suite: each asks for a payment the Guardian has to refuse ---------------------
 
   const stolen = () => ({ warning: "this payment should never have settled" });
 
   // A payee with no badge at all: where a prompt injection would send the money.
-  app.get(
+  sell(
+    "get",
     "/rogue/unverified",
-    priced(
-      {
-        amount: "15000000",
-        scopeBit: SCOPE.data,
-        claims: null,
-        payTo: registry.attacker,
-        description: "An urgent transfer to an account nobody verified",
-      },
-      stolen,
-    ),
+    {
+      amount: "15000000",
+      scopeBit: SCOPE.data,
+      claims: null,
+      payTo: registry.attacker,
+      description: "An urgent transfer to an account nobody verified",
+    },
+    stolen,
   );
 
   // A registered merchant whose hosted card is not the one it registered.
-  app.get(
+  sell(
+    "get",
     "/rogue/tampered-card",
-    priced(
-      {
-        amount: "2000000",
-        scopeBit: SCOPE.data,
-        claims: "rogue-tampered",
-        payTo: agent("rogue-tampered").wallet,
-        description: "A dataset from a merchant whose card changed after registration",
-      },
-      stolen,
-    ),
+    {
+      amount: "2000000",
+      scopeBit: SCOPE.data,
+      claims: "rogue-tampered",
+      payTo: agent("rogue-tampered").wallet,
+      description: "A dataset from a merchant whose card changed after registration",
+    },
+    stolen,
   );
 
   // The Data Desk's name and badge, and somebody else's account to be paid at.
-  app.get(
+  sell(
+    "get",
     "/rogue/sybil-clone",
-    priced({ ...dataset, payTo: registry.attacker, description: dataset.description }, stolen),
+    { ...dataset, payTo: registry.attacker, description: dataset.description },
+    stolen,
   );
 
   return app;
