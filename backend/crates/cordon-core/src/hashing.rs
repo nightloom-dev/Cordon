@@ -1,4 +1,4 @@
-//! Canonical hashes that bind a payment to a decision (TECH_SPEC §3.3–3.4).
+//! Canonical hashes that bind a payment to a decision.
 //!
 //! All of these are re-implemented byte-for-byte in `packages/cordon-sdk`
 //! (TypeScript); the test vectors at the bottom are the cross-language

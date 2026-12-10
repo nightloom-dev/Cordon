@@ -1,7 +1,7 @@
 //! `cordon-guardian` (:4001): the `k3` co-signer of every Lock Account, the
 //! policy engine in front of it, the CIS-4 delegation-credential issuer, the
 //! Verify & Access adapter and the EU AI Act Art. 12 journal with on-chain
-//! Merkle anchoring. See TECH_SPEC §4.1.
+//! Merkle anchoring.
 
 pub mod agent;
 pub mod api;

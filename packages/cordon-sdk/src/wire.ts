@@ -1,5 +1,5 @@
 /**
- * Cordon's wire formats (TECH_SPEC.md, section 3.4): the hash of a payment requirement, the
+ * Cordon's wire formats: the hash of a payment requirement, the
  * challenge a presentation is bound to, and the x402 headers. Nothing here needs the chain's
  * SDK, so a page can use it; the memo, which does, is in `memo.ts`.
  */

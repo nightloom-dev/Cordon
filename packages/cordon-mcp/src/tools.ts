@@ -1,5 +1,5 @@
 /**
- * What `cordon-mcp` lets an agent do (TECH_SPEC.md, 4.4): read its mandate, check a merchant,
+ * What `cordon-mcp` lets an agent do: read its mandate, check a merchant,
  * pay an x402 resource, delegate a share of its budget, ask its principal for consent, and
  * fetch the proof of a past decision. Each tool is a function of plain JSON, so it is tested
  * without a transport.

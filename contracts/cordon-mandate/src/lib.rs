@@ -1,6 +1,6 @@
 //! # `cordon_mandate` — PLL-native spending mandates for AI agents
 //!
-//! On-chain policy & delegation layer of Cordon (TECH_SPEC §3.2).
+//! On-chain policy & delegation layer of Cordon.
 //!
 //! * A **mandate** is a node of a delegation tree (*MandateMesh*). Depth 0 is
 //!   the root mandate created by the principal; depths 1..=7 are attenuated
@@ -63,7 +63,7 @@ pub enum P11LockRecipients {
     Limited(Vec<AccountAddress>),
 }
 
-/// Rejection codes. The first block is frozen by TECH_SPEC §3.2 and aligned
+/// Rejection codes. The first block is frozen and aligned
 /// with `concordium-node@release/p11` reject reasons; codes are assigned by
 /// position (`Unauthorized = -1`, `MandateNotFound = -2`, ...). New variants
 /// are only ever appended.
@@ -667,7 +667,7 @@ fn recipients_attenuated(parent: &P11LockRecipients, child: &P11LockRecipients) 
     }
 }
 
-/// The predicate (TECH_SPEC §3.2, steps 1–9, in this exact order).
+/// The predicate (steps 1–9, in this exact order).
 fn check_draw_impl(
     host: &Host<State>,
     params: &CheckDrawParams,

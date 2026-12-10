@@ -314,7 +314,6 @@ repeats the same in `extra.cordonMandate` of its x402 requirement; the format is
 - [docs/PATH_TO_PRODUCTION.md](docs/PATH_TO_PRODUCTION.md): who stands behind it, who holds the keys, what the user sees
 - [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md): the three-minute demo, second by second
 - [backend/README.md](backend/README.md): Rust crates, simulated chain, testnet deployment
-- [TECH_SPEC.md](TECH_SPEC.md) and [PROJECT_SPEC.md](PROJECT_SPEC.md): full specifications
 
 ## License
 

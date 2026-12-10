@@ -21,7 +21,7 @@
 //! attestation ([`demo_vaa_payload`]): the VRA and VAA are still real
 //! `register_data` anchors in the official CBOR format, but the anchor's
 //! public info carries `mode = "demo-attestation"` and no presentation is
-//! recorded. This is TECH_SPEC spike S5's documented fallback and is never
+//! recorded. This is the documented fallback and is never
 //! silently substituted for a real verification.
 
 use anyhow::{anyhow, Context, Result};

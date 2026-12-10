@@ -1,7 +1,6 @@
 /**
- * Typed clients for `cordon-guardian` (:4001) and `cordon-facilitator` (:4002), as
- * TECH_SPEC.md sections 4.1 and 4.2 describe them. They use `fetch` alone, so they run in a
- * browser and in Node alike.
+ * Typed clients for `cordon-guardian` (:4001) and `cordon-facilitator` (:4002).
+ * They use `fetch` alone, so they run in a browser and in Node alike.
  */
 import type {
   AttackResult,

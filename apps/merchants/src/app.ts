@@ -1,5 +1,5 @@
 /**
- * The demo's merchants (TECH_SPEC.md, 4.3): two that sell over x402, three that try to be
+ * The demo's merchants: two that sell over x402, three that try to be
  * paid without the right to, and the Agent Cards of all of them.
  *
  * A merchant here never touches a key or a chain: it states its price, checks the proof it

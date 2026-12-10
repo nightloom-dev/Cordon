@@ -1,6 +1,6 @@
 //! # cordon-zk
 //!
-//! Zero-knowledge delegation layer of Cordon (TECH_SPEC §3.3):
+//! Zero-knowledge delegation layer of Cordon:
 //!
 //! * [`cis4`] — wire types and parameter builders for the official CIS-4
 //!   `credential_registry` contract (`registerCredential`,

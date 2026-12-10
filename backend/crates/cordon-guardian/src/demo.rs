@@ -2,7 +2,7 @@
 //!
 //! Deploys the real compiled contracts (`cordon_mandate`, the CIS-4
 //! `credential_registry` and a CIS-8004 test double standing in for
-//! `<12802,0>`), and creates the demo cast of TECH_SPEC §3.1 / §4.3:
+//! `<12802,0>`), and creates the demo cast:
 //!
 //! * Guardian (`k3`), Sponsor (fee payer) and the CIS-4 issuer key;
 //! * the principal (`k0`) and the 4-key / threshold-2 Lock Account with
@@ -74,7 +74,7 @@ pub struct DemoMerchant {
     pub card_uri: Option<String>,
 }
 
-/// One priced endpoint of the demo merchants (TECH_SPEC §4.3).
+/// One priced endpoint of the demo merchants.
 #[derive(Debug, Clone)]
 pub struct DemoOffer {
     pub path: &'static str,

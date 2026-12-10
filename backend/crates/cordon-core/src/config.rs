@@ -1,4 +1,4 @@
-//! Shared environment configuration (`.env.example`, TECH_SPEC §4.6).
+//! Shared environment configuration (`.env.example`).
 //!
 //! Every backend binary (guardian, facilitator, CLI) reads the same variables.
 //! Missing optional values fall back to the frozen testnet constants.

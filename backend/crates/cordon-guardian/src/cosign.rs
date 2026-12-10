@@ -1,6 +1,5 @@
 //! `POST /api/cosign` — the strictly fail-closed checklist the Guardian runs
-//! before it puts the `k3` signature on a Lock Account transaction
-//! (PROJECT_SPEC §4.4, TECH_SPEC §3.1 / §4.1):
+//! before it puts the `k3` signature on a Lock Account transaction:
 //!
 //! 1. raw transaction inspection — V1, `TokenUpdate` (payload tag 27) with
 //!    exactly one `transfer`, anything else is `FORBIDDEN_TX_TYPE`;

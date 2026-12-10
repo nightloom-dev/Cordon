@@ -318,7 +318,7 @@ pub struct ConsentRequestBody {
     pub token_id: Option<String>,
     #[serde(deserialize_with = "de_u64")]
     pub amount: u64,
-    /// Accepted for TECH_SPEC compatibility; the intent does not depend on
+    /// Accepted for wire compatibility; the intent does not depend on
     /// it (docs/WIRE.md: the retry of a purchase carries a fresh 402).
     #[serde(default)]
     pub req_hash: Option<String>,

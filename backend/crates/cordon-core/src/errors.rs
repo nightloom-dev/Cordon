@@ -1,5 +1,5 @@
 //! Frozen reject-code vocabulary shared by the contract, the Guardian, the
-//! Facilitator and the TypeScript side (TECH_SPEC §3.2 / §4.1).
+//! Facilitator and the TypeScript side.
 //!
 //! * Contract codes (`Unauthorized` … `AlreadyReclaimed`) mirror
 //!   `cordon_mandate::CordonError`; their on-chain reject code is

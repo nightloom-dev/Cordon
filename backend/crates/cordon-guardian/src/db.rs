@@ -1,4 +1,4 @@
-//! SQLite persistence (TECH_SPEC §4.5, plus Guardian-internal tables).
+//! SQLite persistence: the shared tables plus Guardian-internal ones.
 //!
 //! The connection lives behind a `std::sync::Mutex`; every method holds it
 //! only for the duration of one short statement batch. The Art. 12 journal

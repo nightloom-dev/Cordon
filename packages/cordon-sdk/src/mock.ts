@@ -1,8 +1,8 @@
 /**
  * A stand-in for `cordon-guardian` (:4001) and `cordon-facilitator` (:4002), in memory, so
  * the dashboard, the merchants and the MCP server run before the Rust services exist. It
- * answers the HTTP API of TECH_SPEC.md sections 4.1 and 4.2 through {@link MockCordon.handle},
- * and applies the mandate contract's checks in the order section 3.2 gives.
+ * answers their HTTP API through {@link MockCordon.handle},
+ * and applies the mandate contract's checks in the contract's order.
  *
  * Nothing it reports is on a chain: its accounts, keys and transaction hashes are made up at
  * start, its "node" is one rule (a lock account needs two signatures), and its presentations
@@ -851,7 +851,7 @@ export class MockCordon {
       }
     }
 
-    // The contract's `check_draw`, in its order (TECH_SPEC.md, 3.2).
+    // The contract's `check_draw`, in its order.
     const value = BigInt(facts.amount);
     const now = this.#now();
     if (this.#revoked(node)) {

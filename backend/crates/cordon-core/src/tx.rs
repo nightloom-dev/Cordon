@@ -4,7 +4,7 @@
 //!
 //! Two interchangeable wire forms are accepted:
 //!
-//! * **JSON** (`SignedTransactionJson`, TECH_SPEC §3.4). For a byte-exact
+//! * **JSON** (`SignedTransactionJson`). For a byte-exact
 //!   sign-hash the producer should include `header.energyAmount` and
 //!   `payload.operationsCborHex`; when absent they are derived with
 //!   `concordium-base` (`construct::token_update_operations` → `extend` →
@@ -93,7 +93,7 @@ pub struct TxHeaderJson {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SponsorJson {
-    /// The sponsor's account (`address` in the decoded form of TECH_SPEC 3.4).
+    /// The sponsor's account (`address` in the decoded form).
     #[serde(alias = "address")]
     pub account: String,
     pub num_signatures: u32,

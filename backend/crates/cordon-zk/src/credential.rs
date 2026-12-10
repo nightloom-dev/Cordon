@@ -1,4 +1,4 @@
-//! The `cordon-delegation-v1` Web3 ID credential (TECH_SPEC §3.3).
+//! The `cordon-delegation-v1` Web3 ID credential.
 //!
 //! The Guardian acts as the CIS-4 issuer (in production: the Concordium
 //! Agent IDP). For each mandate it commits (Pedersen, on-chain commitment

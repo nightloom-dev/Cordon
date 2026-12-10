@@ -1,5 +1,5 @@
 //! Non-interactive Web3 ID verifiable presentations bound to an x402
-//! payment (TECH_SPEC §3.3, PROJECT_SPEC "автономная ZK-презентация").
+//! payment.
 //!
 //! * The challenge is `SHA-256("cordon:zkp:v1|origin|payTo|amount|asset|nonce")`
 //!   ([`cordon_core::hashing::zk_challenge`]); it is the Web3 ID

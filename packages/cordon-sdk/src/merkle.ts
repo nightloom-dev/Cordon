@@ -1,5 +1,5 @@
 /**
- * The audit log's inclusion proofs (TECH_SPEC.md, 4.1, `/api/audit/:seq/proof`), checked
+ * The audit log's inclusion proofs (`/api/audit/:seq/proof`), checked
  * where they are shown: in the browser, without trusting the Guardian that produced them.
  *
  * The tree is SHA-256 over the concatenation of two child hashes, the left one first; a

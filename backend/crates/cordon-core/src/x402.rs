@@ -1,5 +1,5 @@
 //! x402 v2 types for the `exact` scheme on Concordium with the
-//! `cordonMandate` extension (TECH_SPEC §3.4).
+//! `cordonMandate` extension.
 
 use crate::errors::{RejectCode, Rejection};
 use crate::tx::SignedTransactionJson;

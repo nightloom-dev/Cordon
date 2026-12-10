@@ -1,5 +1,5 @@
 /**
- * The demo end to end (TECH_SPEC.md, section 6): the purchases that go through, every attack
+ * The demo end to end: the purchases that go through, every attack
  * that has to fail closed, the consent gate, the kill switch, and the audit proof.
  *
  *   pnpm e2e --mock     the whole run in one process, on the mock backend

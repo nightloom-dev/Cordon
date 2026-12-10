@@ -1,4 +1,4 @@
-/** The memo a payment carries (TECH_SPEC.md, section 3.4), as CBOR. */
+/** The memo a payment carries, as CBOR. */
 import { Cbor, CborMemo } from "@concordium/web-sdk";
 import { toHex } from "./wire.ts";
 

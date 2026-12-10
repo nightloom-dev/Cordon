@@ -6,9 +6,8 @@ What travels between the agent, the merchants, the Guardian (`:4001`) and the fa
 can check itself against: a requirement, its canonical JSON and hash, a payment signed by a
 public test key, and the digest that was signed.
 
-Where this page and `TECH_SPEC.md` section 3.4 differ, the difference is listed under
-[Differences from TECH_SPEC](#differences-from-tech_spec) with the reason. Those points are
-proposals until both sides of the team agree on them.
+The choices behind these formats are listed under [Design decisions](#design-decisions) with
+the reason for each.
 
 ## The payment
 
@@ -134,14 +133,14 @@ challenge = SHA-256("cordon:zkp:v1|" + merchantOrigin + "|" + payTo + "|" + amou
 merchant's registered Agent Card. The Guardian takes it from the registry, the merchant from
 its own configuration, so a presentation relayed through another site fails.
 
-## Differences from TECH_SPEC
+## Design decisions
 
-1. **`signedTransaction` is the SDK's own JSON.** TECH_SPEC shows a decoded form
-   (`payload.operations` as an array, `sponsor.address`, `type: "TokenUpdate"`, no energy
-   amount). That form cannot reproduce the signed digest: the header's energy amount is
-   missing, and the operations would have to be re-encoded to CBOR byte for byte.
-2. **Canonical JSON is defined** (sorted keys, no whitespace); TECH_SPEC names it without
-   defining it.
+1. **`signedTransaction` is the SDK's own JSON**, not a decoded form (`payload.operations` as
+   an array, `sponsor.address`, `type: "TokenUpdate"`, no energy amount). A decoded form cannot
+   reproduce the signed digest: the header's energy amount is missing, and the operations would
+   have to be re-encoded to CBOR byte for byte.
+2. **Canonical JSON is defined**: sorted keys, no whitespace, so every side computes the same
+   `reqHash`.
 3. **`PAYMENT-SIGNATURE` is the header sent**, as x402 version 2 names it; `X-PAYMENT` is
    still accepted.
 4. **`decisionId` is chosen by the payer**, because it is inside the memo the agent signs

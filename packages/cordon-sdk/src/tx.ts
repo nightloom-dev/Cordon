@@ -1,5 +1,5 @@
 /**
- * The payment transaction (TECH_SPEC.md, sections 3.1 and 3.4): one transfer of a
+ * The payment transaction: one transfer of a
  * protocol-level token from the lock account, in a sponsored (version 1) transaction that
  * needs two of the account's keys. The agent signs with its key (index 2); the Guardian adds
  * its own (index 3) once the mandate allows the payment; the facilitator signs as sponsor.
@@ -25,7 +25,7 @@ import { type CordonMemo, decodeMemo, encodeMemo } from "./memo.ts";
 import type { SignedTransactionJson } from "./types.ts";
 import { toHex } from "./wire.ts";
 
-/** The lock account's keys, by their index in its only credential (TECH_SPEC.md, 3.1). */
+/** The lock account's keys, by their index in its only credential. */
 export const KEY_INDEX = { principal: 0, recovery: 1, agent: 2, guardian: 3 } as const;
 /** How many of them a transaction of the lock account needs. */
 export const LOCK_THRESHOLD = 2;

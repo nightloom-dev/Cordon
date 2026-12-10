@@ -1,7 +1,7 @@
 //! Host-side mirror of the `cordon_mandate` contract wire types. Field order
 //! and types are identical to `contracts/cordon-mandate/src/lib.rs` so the
 //! binary (`Serial`/`Deserial`) encodings match exactly; the JSON views are
-//! what the Guardian REST API returns (TECH_SPEC §4.1 `MandateView`).
+//! what the Guardian REST API returns (`MandateView`).
 
 // The contracts-common derive macros emit `concordium_std::…` paths.
 use crate::base::contracts_common as concordium_std;
@@ -431,7 +431,7 @@ pub struct LockBalances {
 }
 
 impl MandateView {
-    /// JSON `MandateView` of the Guardian API (TECH_SPEC §4.1).
+    /// JSON `MandateView` of the Guardian API.
     pub fn to_json(&self, balances: &LockBalances) -> Value {
         let n = &self.node;
         json!({

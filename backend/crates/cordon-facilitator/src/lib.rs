@@ -1,5 +1,5 @@
 //! `cordon-facilitator` (:4002): an x402 v2 facilitator for the `exact`
-//! scheme on Concordium (TECH_SPEC §4.2, PROJECT_SPEC §4.5).
+//! scheme on Concordium.
 //!
 //! `/verify` runs the 9 MUST checks of `scheme_exact_concordium.md`:
 //!

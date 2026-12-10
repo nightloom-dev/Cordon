@@ -1,4 +1,4 @@
-//! HTTP surface of `cordon-guardian` (TECH_SPEC §4.1) plus the V&A session
+//! HTTP surface of `cordon-guardian` plus the V&A session
 //! helpers, the facilitator callback and the public credential metadata.
 
 use crate::audit_log;

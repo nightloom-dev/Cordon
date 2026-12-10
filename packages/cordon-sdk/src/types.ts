@@ -1,5 +1,5 @@
 /**
- * The contract between Cordon's services (TECH_SPEC.md, sections 3.4 and 4): the x402 wire
+ * The contract between Cordon's services: the x402 wire
  * formats and the JSON of `cordon-guardian` (:4001) and `cordon-facilitator` (:4002).
  *
  * Money is always a decimal string of atomic units (EUDemo and EURR have 6 decimals, so

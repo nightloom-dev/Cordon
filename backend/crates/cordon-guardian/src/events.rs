@@ -1,6 +1,6 @@
 //! Server-sent events for the Principal Dashboard (`GET /api/events`).
 //!
-//! Event names (TECH_SPEC §4.1): `mandate_updated`, `cosign_allow`,
+//! Event names: `mandate_updated`, `cosign_allow`,
 //! `cosign_deny`, `payment_settled`, `consent_requested`,
 //! `consent_approved`, `branch_revoked`, `audit_anchored`,
 //! `attack_blocked`.

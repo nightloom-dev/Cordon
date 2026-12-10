@@ -1,4 +1,4 @@
-//! The CBOR memo inside the PLT `TokenUpdate` transfer (TECH_SPEC §3.4):
+//! The CBOR memo inside the PLT `TokenUpdate` transfer:
 //!
 //! ```text
 //! { 0: 1, 1: mandateId (uint), 2: reqHash (bstr 32), 3: decisionId (bstr 32) }
