@@ -25,6 +25,20 @@ export const guardian = new GuardianClient({
 
 const EXPLORER = process.env["NEXT_PUBLIC_EXPLORER_BASE"] ?? "https://testnet.ccdscan.io";
 
+/** What went wrong, in the words of whoever said it: the Guardian, WalletConnect or the app. */
+export function said(error: unknown): string {
+  const body = error instanceof CordonApiError ? (error.body as { error?: unknown } | null) : null;
+  if (typeof body?.error === "string") {
+    return body.error;
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  // WalletConnect rejects with a plain `{ code, message }`.
+  const message = (error as { message?: unknown } | null)?.message;
+  return typeof message === "string" ? message : String(error);
+}
+
 /** A transaction's page on the explorer. */
 export function explorerTx(hash: string): string {
   return `${EXPLORER}/?dcount=1&dentity=transaction&dhash=${hash}`;

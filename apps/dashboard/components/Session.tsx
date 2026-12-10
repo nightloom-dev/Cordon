@@ -1,21 +1,10 @@
 "use client";
 
-import { CordonApiError } from "@cordon/sdk/browser";
 import { useState } from "react";
-import { type CordonState, guardian } from "@/lib/cordon";
+import { type CordonState, guardian, said } from "@/lib/cordon";
 import { clock } from "@/lib/format";
 import { setSession } from "@/lib/session";
 import { Button, Lamp, Problem, Seq } from "./ui";
-
-/** What the Guardian said, where it said it in words; else the failure as it is. */
-function said(error: unknown): string {
-  const body = error instanceof CordonApiError ? (error.body as { error?: unknown } | null) : null;
-  return typeof body?.error === "string"
-    ? body.error
-    : error instanceof Error
-      ? error.message
-      : String(error);
-}
 
 /**
  * The way in for a visitor with no wallet: a demo session, which is an agent with a small

@@ -79,12 +79,15 @@ export interface VaSession {
   readonly qrPayload: string;
   readonly deeplink: string;
   readonly vraTxHash: string;
+  /** The anchored `ConcordiumVerificationRequestV1`, to send to the ID app. */
+  readonly request: unknown;
 }
 
 export interface VaSessionStatus {
   readonly status: "pending" | "verified" | "failed";
   readonly vaaTxHash?: string;
   readonly verifiedAttributes?: Readonly<Record<string, boolean>>;
+  readonly failureReason?: string | null;
 }
 
 export interface MandateDetails {
@@ -113,15 +116,28 @@ export class GuardianClient extends Service {
     return this.call("GET", "/health");
   }
 
+  /** `connectionId`: the WalletConnect topic the ID app is reached over, which the request is bound to. */
   createVaSession(
     principalAccount: string,
     statements: readonly ("age18" | "eu" | "notSanctioned")[],
+    connectionId?: string,
   ): Promise<VaSession> {
-    return this.call("POST", "/api/va/session", { principalAccount, statements });
+    return this.call("POST", "/api/va/session", {
+      principalAccount,
+      statements,
+      ...(connectionId === undefined ? {} : { connectionId }),
+    });
   }
 
   vaSession(sessionId: string): Promise<VaSessionStatus> {
     return this.call("GET", `/api/va/session/${encodeURIComponent(sessionId)}`);
+  }
+
+  /** The ID app's answer, as it gave it: the Guardian verifies it on chain and anchors the audit. */
+  vaPresentation(sessionId: string, presentation: unknown): Promise<VaSessionStatus> {
+    return this.call("POST", `/api/va/session/${encodeURIComponent(sessionId)}/presentation`, {
+      presentation,
+    });
   }
 
   registerLocal(body: {

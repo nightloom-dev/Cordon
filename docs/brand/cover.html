@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Cordon: cover</title>
+<style>
+  /*
+   * The cover of the hackathon submission, 1920×1080, in the site's own colours and faces
+   * (apps/dashboard/app/globals.css). The key and the balance come from the query string, so
+   * this file holds no key. Render it from the repository root:
+   *
+   *   google-chrome-stable --headless --hide-scrollbars --allow-file-access-from-files \
+   *     --window-size=1920,1080 --virtual-time-budget=3000 \
+   *     --screenshot=docs/screenshots/cover.png \
+   *     "file://$PWD/docs/brand/cover.html?key=<64 hex of the agent's k2>&holds=€50.00"
+   *
+   * The QR code is the dashboard, where the key is published. To point it elsewhere:
+   *
+   *   qrencode -t SVG --svg-path -m 0 -l M --foreground=101314 --background=e9e6dc \
+   *     -o docs/brand/cover-qr.svg https://cordon-web-beryl.vercel.app/dashboard
+   */
+  @font-face { font-family: "Barlow Condensed"; font-weight: 600; src: url("../../apps/dashboard/app/fonts/barlow-condensed-latin-600-normal.woff2"); }
+  @font-face { font-family: "Barlow Condensed"; font-weight: 700; src: url("../../apps/dashboard/app/fonts/barlow-condensed-latin-700-normal.woff2"); }
+  @font-face { font-family: "B612 Mono"; font-weight: 700; src: url("../../apps/dashboard/app/fonts/b612-mono-latin-700-normal.woff2"); }
+
+  :root {
+    --ground: #101314; --panel: #171b1c; --rule: #454e4f;
+    --ivory: #e9e6dc; --steel: #a7aca5; --brass: #c9a75c;
+  }
+  html, body { margin: 0; }
+  body {
+    box-sizing: border-box; width: 1920px; height: 1080px; padding: 60px 96px 56px; overflow: hidden;
+    display: flex; flex-direction: column; justify-content: space-between;
+    background: var(--ground); color: var(--ivory);
+    font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  }
+  .caps { font-weight: 600; font-size: 25px; text-transform: uppercase; letter-spacing: 0.13em; color: var(--steel); }
+  .row { display: flex; justify-content: space-between; align-items: center; }
+
+  .brand { display: flex; align-items: center; gap: 18px; font-weight: 700; font-size: 40px; letter-spacing: 0.17em; }
+  h1, h2 { margin: 0; font-weight: 700; text-transform: uppercase; line-height: 0.9; }
+  h1 { font-size: 184px; }
+  h2 { font-size: 140px; color: var(--brass); }
+
+  figure { margin: 0; }
+  figcaption { margin-bottom: 16px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 10px; margin-left: 22px; padding: 5px 14px 5px 11px;
+    border: 1px solid var(--ivory); border-radius: 2px; color: var(--ivory);
+  }
+  .pill::before { content: ""; width: 10px; height: 10px; border: 1px solid var(--ivory); border-radius: 50%; }
+  .plate {
+    display: flex; align-items: center; gap: 56px; padding: 30px 30px 30px 44px;
+    background: var(--panel); border: 1px solid var(--rule); border-radius: 3px;
+  }
+  #key {
+    flex: 1; display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; row-gap: 12px;
+    font: 700 60px/1.2 "B612 Mono", ui-monospace, monospace;
+  }
+  .qr { display: block; width: 172px; padding: 14px; background: var(--ivory); border-radius: 2px; }
+
+  .keys { display: flex; align-items: center; gap: 40px; }
+  .keys span { display: inline-flex; align-items: center; gap: 12px; }
+  .keys span:not(:last-child)::before { content: ""; width: 18px; height: 18px; border: 2px solid currentColor; }
+  .keys .you { color: var(--brass); }
+  .keys .turned { color: var(--ivory); }
+  .keys .turned::before { background: currentColor; }
+</style>
+
+<header class="row">
+  <div class="brand">
+    <svg width="46" height="46" viewBox="2 2 60 60" aria-hidden="true">
+      <path fill="#c9a75c" d="M49.17 9.88A28 28 0 0 0 9.88 49.17L18.49 40.56A16 16 0 0 1 40.56 18.49Z"/>
+      <path fill="#e9e6dc" d="M14.83 54.12A28 28 0 0 0 54.12 14.83L45.51 23.44A16 16 0 0 1 23.44 45.51Z"/>
+    </svg>
+    CORDON
+  </div>
+  <span class="caps">For AI agents that pay on Concordium</span>
+</header>
+
+<h1>This is our AI agent's<br>private key.</h1>
+
+<figure>
+  <figcaption class="caps row">
+    <span style="display: inline-flex; align-items: center">Fig. 1 · k2, the key the agent signs with <span class="pill">Leaked on purpose</span></span>
+    <span>The account holds <span id="holds" style="color: var(--ivory)"></span> and 0 CCD</span>
+  </figcaption>
+  <div class="plate">
+    <code id="key"></code>
+    <img class="qr" src="cover-qr.svg" alt="QR code of the dashboard">
+  </div>
+</figure>
+
+<h2>The money still can't move.</h2>
+
+<footer class="caps row">
+  <div class="keys">
+    <span class="you">k0 you</span>
+    <span class="you">k1 you</span>
+    <span class="turned">k2 the agent</span>
+    <span>k3 co-signer</span>
+    <span style="color: var(--ivory)">1 key of 2: the bolt holds</span>
+  </div>
+  <span>Scan and try to steal it</span>
+</footer>
+
+<script>
+  const query = new URLSearchParams(location.search);
+  // Without a key the plate shows dots: a cover must never carry a key made up for the picture.
+  const key = (query.get("key") ?? "").padEnd(64, "·");
+  document.getElementById("key").innerHTML = key.match(/.{8}/g).map((g) => `<span>${g}</span>`).join("");
+  document.getElementById("holds").textContent = query.get("holds") ?? "€50.00";
+</script>
+</html>

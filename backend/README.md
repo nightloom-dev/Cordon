@@ -39,8 +39,12 @@ repository root, the end-to-end demo runs against it (21 checks).
 4. `cargo run --release -p cordon-guardian` and `cargo run --release -p cordon-facilitator`
    (`CORDON_LEDGER=grpc`); `cargo run -p cordon-cli -- status` checks both.
 5. `pnpm exec tsx scripts/dashboard-env.ts` writes the dashboard's public settings
-   (`apps/dashboard/.env.local`); then `pnpm dev:dashboard`, with the Concordium Browser Wallet
-   on the principal's account. Verify, set the limits and issue: the wallet signs
+   (`apps/dashboard/.env.local`); add `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` (a Reown project
+   that allows the dashboard's domain). Then `pnpm dev:dashboard`, with the Concordium Browser
+   Wallet on the principal's account. Verify with the Concordium ID app: the page pairs with it
+   over WalletConnect, the Guardian anchors a request bound to that connection (VRA), the app
+   answers with a zero-knowledge presentation, and the Guardian checks it on the node and
+   anchors the audit (VAA). Then set the limits and issue: the wallet signs
    `create_mandate`, and the Guardian anchors the consent and issues the agent's credential.
    Sub-mandates, approvals and the kill switch are signed by the wallet the same way.
 6. Put the new mandate's id in `DEMO_MANDATE_ID`; then `pnpm e2e`.

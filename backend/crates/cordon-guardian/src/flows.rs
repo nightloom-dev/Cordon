@@ -657,6 +657,10 @@ pub struct VaSessionRequest {
     pub principal_account: String,
     #[serde(default)]
     pub statements: Vec<String>,
+    /// The WalletConnect topic the ID App was reached over; the request is bound
+    /// to it. Without one, to the session id (demo attestation).
+    #[serde(default)]
+    pub connection_id: Option<String>,
 }
 
 pub async fn va_create(state: &AppState, req: VaSessionRequest) -> ApiResult<Value> {
@@ -671,13 +675,17 @@ pub async fn va_create(state: &AppState, req: VaSessionRequest) -> ApiResult<Val
         req.statements.clone()
     };
     let stmts = va::parse_statements(&statements).map_err(|e| ApiError::bad_request(format!("{e:#}")))?;
+    let connection = req.connection_id.as_deref().map(str::trim).filter(|c| !c.is_empty());
+    if connection.is_some_and(|c| c.len() > 128) {
+        return Err(ApiError::bad_request("connectionId: at most 128 characters"));
+    }
     let id = cordon_core::hashing::random_nonce_hex();
     let mut nonce = [0u8; 32];
     rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut nonce);
     let today = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(state.now_ms() as i64)
         .unwrap_or_else(chrono::Utc::now)
         .date_naive();
-    let data = va::request_data(&stmts, nonce, &id, &state.va_policy, today);
+    let data = va::request_data(&stmts, nonce, connection.unwrap_or(&id), &state.va_policy, today);
     let vra = state.register_data(va::vra_payload(&data)?).await?;
     let vra_hash = hash_arg("vraTxHash", &vra.tx_hash)?;
     let request = va::verification_request(&data, &vra_hash);
@@ -764,16 +772,18 @@ pub async fn va_presentation(state: &AppState, id: &str, b: PresentationBody) ->
     if !result.is_success() {
         let reason = format!("{result:?}");
         state.db.complete_va_session(id, "failed", None, None, None, "live", Some(&reason))?;
-        return Ok(json!({ "sessionId": id, "status": "failed", "failureReason": reason }));
+    } else {
+        let record = va::audit_record(id, request, pres);
+        let vaa = state.register_data(va::vaa_payload(&record)?).await?;
+        let attrs = va::verified_attributes(&stmts);
+        let var = serde_json::to_value(&record).unwrap_or(Value::Null);
+        state
+            .db
+            .complete_va_session(id, "verified", Some(&vaa.tx_hash), Some(&attrs), Some(&var), "live", None)?;
     }
-    let record = va::audit_record(id, request, pres);
-    let vaa = state.register_data(va::vaa_payload(&record)?).await?;
-    let attrs = va::verified_attributes(&stmts);
-    let var = serde_json::to_value(&record).unwrap_or(Value::Null);
-    state
-        .db
-        .complete_va_session(id, "verified", Some(&vaa.tx_hash), Some(&attrs), Some(&var), "live", None)?;
-    Ok(json!({ "sessionId": id, "status": "verified", "vaaTxHash": vaa.tx_hash, "verifiedAttributes": attrs, "mode": "live" }))
+    // As `GET /api/va/session/:id` answers.
+    let row = state.db.va_session(id)?.ok_or_else(|| ApiError::not_found(format!("no V&A session {id}")))?;
+    Ok(va_status_json(&row))
 }
 
 pub async fn va_demo_attest(state: &AppState, id: &str) -> ApiResult<Value> {

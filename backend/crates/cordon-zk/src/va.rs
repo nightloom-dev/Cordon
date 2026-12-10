@@ -37,7 +37,7 @@ use cordon_core::base::{
     web3id::{
         did::Network,
         v1::anchor::{
-            IdentityCredentialType, IdentityProviderDid, Nonce,
+            IdentityCredentialType, IdentityProviderDid, LabeledContextProperty, Nonce,
             PresentationVerificationResult, RequestedIdentitySubjectClaimsBuilder,
             RequestedStatement, UnfilledContextInformationBuilder, VerifiablePresentationV1,
             VerificationAuditAnchor, VerificationAuditRecord, VerificationRequest,
@@ -157,19 +157,25 @@ pub fn requested_statement(s: VaStatement, today: NaiveDate) -> RequestedStateme
     }
 }
 
-/// Build the verification request data of a session.
+/// What the ID App shows the person it asks.
+pub const CONTEXT_STRING: &str = "Cordon: the principal behind an agent's allowance";
+
+/// Build the verification request data of a session. `connection_id` is the
+/// WalletConnect topic the request is sent over: the ID App refuses a request
+/// bound to another connection.
 pub fn request_data(
     statements: &[VaStatement],
     nonce: [u8; 32],
-    session_id: &str,
+    connection_id: &str,
     policy: &VaPolicy,
     today: NaiveDate,
 ) -> VerificationRequestData {
     let context = UnfilledContextInformationBuilder::new_simple(
         Nonce(nonce),
-        session_id.to_string(),
+        connection_id.to_string(),
         policy.resource_id.clone(),
     )
+    .given(LabeledContextProperty::ContextString(CONTEXT_STRING.to_string()))
     .build();
     let claims = RequestedIdentitySubjectClaimsBuilder::new()
         .sources([IdentityCredentialType::IdentityCredential, IdentityCredentialType::AccountCredential])
@@ -196,8 +202,15 @@ pub fn verification_request(data: &VerificationRequestData, vra_tx: &Hash32) -> 
     }
 }
 
+/// The presentation as the ID App answers it: the JSON itself, or wrapped in
+/// `verifiablePresentationJson`, either as an object or as a string.
 pub fn parse_presentation(v: &Value) -> Result<VerifiablePresentationV1> {
-    serde_json::from_value(v.clone()).context("invalid VerifiablePresentationV1")
+    let v = v.get("verifiablePresentationJson").unwrap_or(v);
+    let v = match v {
+        Value::String(s) => serde_json::from_str(s).context("verifiablePresentationJson is not JSON")?,
+        other => other.clone(),
+    };
+    serde_json::from_value(v).context("invalid VerifiablePresentationV1")
 }
 
 /// The VAR (kept off-chain by the verifier).
@@ -316,6 +329,14 @@ mod tests {
         let req = verification_request(&data, &[1; 32]);
         let json = serde_json::to_value(&req).unwrap();
         assert_eq!(json["type"], "ConcordiumVerificationRequestV1");
+        // The fields the ID App reads, as in the JS SDK's VerificationRequestV1 fixture.
+        let given = json["context"]["given"].as_array().unwrap();
+        let label = |l: &str| given.iter().find(|g| g["label"] == l).map(|g| g["context"].clone());
+        assert_eq!(label("ConnectionID"), Some(json!("sess-1")));
+        assert_eq!(label("ContextString"), Some(json!(CONTEXT_STRING)));
+        assert_eq!(json["context"]["requested"], json!(["BlockHash"]));
+        assert_eq!(json["subjectClaims"][0]["source"], json!(["identityCredential", "accountCredential"]));
+        assert_eq!(json["transactionRef"], json!(hex::encode([1u8; 32])));
         let var = demo_audit_record("sess-1", &req, "4Principal", &st, 1);
         let vaa = demo_vaa_payload(&var).unwrap();
         assert!(vaa.len() <= 256);
@@ -331,5 +352,19 @@ mod tests {
         };
         assert_eq!(r.upper.to_string(), "20081206");
         assert!(VaStatement::parse("ethereum").is_err());
+    }
+
+    /// The presentation of the JS SDK's `VerificationAuditRecordV1` fixture
+    /// (concordium-node-sdk-js, Apache-2.0), in the three forms an ID App answer
+    /// may take.
+    #[test]
+    fn reads_the_id_apps_presentation() {
+        let raw: Value = serde_json::from_str(include_str!("../tests/fixtures/presentation-v1.json")).unwrap();
+        let parsed = parse_presentation(&raw).unwrap();
+        let wrapped = parse_presentation(&json!({ "verifiablePresentationJson": raw })).unwrap();
+        let text = parse_presentation(&json!({ "verifiablePresentationJson": raw.to_string() })).unwrap();
+        assert_eq!(serde_json::to_value(&wrapped).unwrap(), serde_json::to_value(&parsed).unwrap());
+        assert_eq!(serde_json::to_value(&text).unwrap(), serde_json::to_value(&parsed).unwrap());
+        assert!(parse_presentation(&json!({ "verifiablePresentationJson": "{" })).is_err());
     }
 }

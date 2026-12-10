@@ -12,6 +12,7 @@
     "@concordium/browser-wallet-api-helpers": "^3.3.0",
     "@concordium/web-sdk": "12.1.0",
     "@cordon/sdk": "workspace:*",
+    "@walletconnect/sign-client": "^2.26.1",
     "next": "^15.5.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.0.0",

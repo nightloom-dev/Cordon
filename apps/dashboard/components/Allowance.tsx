@@ -3,17 +3,24 @@
 import { type MandateView, SCOPE } from "@cordon/sdk/browser";
 import { QRCodeSVG } from "qrcode.react";
 import { type ReactNode, useEffect, useState } from "react";
-import { type CordonState, euros, guardian, principalFor, toUnits } from "@/lib/cordon";
+import { type CordonState, euros, guardian, principalFor, said, toUnits } from "@/lib/cordon";
 import { CATEGORIES, day, scopeLabels } from "@/lib/format";
+import { type IdAppConnection, idAppConfigured, pairIdApp } from "@/lib/idapp";
 import { principalAccount } from "@/lib/wallet";
 import { Plate } from "./lock";
 import { Button, cx, Field, Input, Lamp, Logo, Problem, Switch, Tag } from "./ui";
 
 const FACTS = { age18: "Over 18", eu: "EU resident", notSanctioned: "Not sanctioned" } as const;
 
+/** While the page waits for this, the code is there to be scanned. */
+const SCAN = "Scan the code with the ID app";
+
 interface Session {
-  readonly sessionId: string;
+  /** The Guardian's V&A session: none yet while the ID app is being paired. */
+  readonly sessionId: string | null;
   readonly qrPayload: string;
+  /** What the page waits for, in words. */
+  readonly waiting: string;
   readonly verified: Readonly<Record<string, boolean>> | null;
   // The VAA transaction that anchors the check: the mandate points at it.
   readonly vaaTxHash: string | null;
@@ -167,7 +174,14 @@ function Identity({
             bgColor="transparent"
             fgColor="currentColor"
             title="QR code for the Concordium ID app"
-            className={cx("transition-opacity duration-300", verified ? "opacity-20" : "")}
+            className={cx(
+              "transition-opacity duration-300",
+              verified
+                ? "opacity-20"
+                : session.waiting === SCAN || session.waiting === "Checking…"
+                  ? ""
+                  : "opacity-20",
+            )}
           />
         )}
         {verified ? (
@@ -184,16 +198,27 @@ function Identity({
         <p className="mt-2 max-w-[520px] text-[13px] text-dim leading-relaxed">
           {mock
             ? "On this demo backend there is nothing to scan: the check completes by itself three seconds after you start it."
-            : "You need the Concordium ID app with a testnet identity, and the Concordium Browser Wallet to sign the allowance."}
+            : "You need the Concordium ID app with a testnet identity, and the Concordium Browser Wallet to sign the allowance. The app proves the three facts; this page never sees your identity."}
         </p>
         <div className="mt-5">
           {session === null ? (
             <Button onClick={start}>Start verification</Button>
           ) : session.verified === null ? (
-            <span className="caps inline-flex min-h-11 items-center gap-2.5 text-[15px] text-brass">
-              <Lamp state="wait" />
-              Waiting for the ID app…
-            </span>
+            <div className="flex min-h-11 flex-wrap items-center gap-x-6 gap-y-2">
+              <span className="caps inline-flex items-center gap-2.5 text-[15px] text-brass">
+                <Lamp state="wait" />
+                {session.waiting}
+              </span>
+              {session.waiting === SCAN ? (
+                // On the phone itself there is no code to scan: the link opens the app.
+                <a
+                  href={session.qrPayload}
+                  className="text-[14px] text-steel underline underline-offset-4 hover:text-ivory"
+                >
+                  Open the ID app on this phone
+                </a>
+              ) : null}
+            </div>
           ) : (
             <ul className="flex min-h-11 flex-wrap items-center gap-1.5">
               {facts.map((fact, at) => (
@@ -298,13 +323,19 @@ export function Allowance({ cordon, onIssued }: { cordon: CordonState; onIssued:
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => setNow(Date.now()), []);
 
-  // The identity check happens in the ID app; here its result is waited for.
+  // On the simulated chain the check completes by itself; here its result is waited for.
   useEffect(() => {
-    if (session === null || session.verified !== null) {
+    const id = session?.sessionId;
+    if (
+      session == null ||
+      id == null ||
+      session.verified !== null ||
+      cordon.health?.mock !== true
+    ) {
       return;
     }
     const timer = setInterval(async () => {
-      const status = await guardian.vaSession(session.sessionId).catch(() => null);
+      const status = await guardian.vaSession(id).catch(() => null);
       if (status?.status === "verified") {
         setSession({
           ...session,
@@ -314,22 +345,69 @@ export function Allowance({ cordon, onIssued }: { cordon: CordonState; onIssued:
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, [session]);
+  }, [session, cordon.health?.mock]);
 
   const verify = async () => {
     setError(null);
+    const statements = ["age18", "eu", "notSanctioned"] as const;
+    if (cordon.health?.mock === true) {
+      // An empty principal is the simulated world's.
+      try {
+        const started = await guardian.createVaSession("", statements);
+        setSession({
+          sessionId: started.sessionId,
+          qrPayload: started.qrPayload,
+          waiting: "Checking…",
+          verified: null,
+          vaaTxHash: null,
+        });
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+      return;
+    }
+    if (!idAppConfigured) {
+      setError(
+        "This page cannot reach the ID app: it was built without NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID.",
+      );
+      return;
+    }
+    // The ID app is paired first: the Guardian binds the request to that connection.
+    let app: IdAppConnection | null = null;
     try {
-      // On the simulated chain an empty principal is the demo's; live, it is the wallet's.
-      const principal = cordon.health?.mock === true ? "" : await principalAccount();
-      const started = await guardian.createVaSession(principal, ["age18", "eu", "notSanctioned"]);
+      const principal = await principalAccount();
+      const pairing = await pairIdApp();
+      const waiting = (text: string, sessionId: string | null = null) =>
+        setSession({
+          sessionId,
+          qrPayload: pairing.link,
+          waiting: text,
+          verified: null,
+          vaaTxHash: null,
+        });
+      waiting(SCAN);
+      app = await pairing.connected;
+      waiting("Preparing the request…");
+      const started = await guardian.createVaSession(principal, statements, app.topic);
+      waiting("Approve the request in the ID app", started.sessionId);
+      const presentation = await app.prove(started.request);
+      waiting("Checking the proof on chain…", started.sessionId);
+      const status = await guardian.vaPresentation(started.sessionId, presentation);
+      if (status.status !== "verified") {
+        throw new Error(`The proof did not hold: ${status.failureReason ?? status.status}.`);
+      }
       setSession({
         sessionId: started.sessionId,
-        qrPayload: started.qrPayload,
-        verified: null,
-        vaaTxHash: null,
+        qrPayload: pairing.link,
+        waiting: "",
+        verified: status.verifiedAttributes ?? {},
+        vaaTxHash: status.vaaTxHash ?? null,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setSession(null);
+      setError(said(e));
+    } finally {
+      await app?.close();
     }
   };
 

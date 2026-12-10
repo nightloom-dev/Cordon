@@ -492,3 +492,42 @@ async fn a_strangers_mandate_does_not_spend_from_the_lock_account() {
     assert_eq!(p["ok"], true, "{p:#}");
     assert_eq!(lock_balance(&env).await, 48 * EUDEMO);
 }
+
+/// The ID App answers only a request bound to the WalletConnect connection it was
+/// reached over: the session's request carries the topic the page gives.
+#[tokio::test]
+async fn va_request_is_bound_to_the_id_apps_connection() {
+    let env = setup();
+    let connection_id = |v: &Value| {
+        v["request"]["context"]["given"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|g| g["label"] == "ConnectionID")
+            .map(|g| g["context"].clone())
+    };
+    let topic = "a".repeat(64);
+    let (status, v) = call(
+        &env.app,
+        "POST",
+        "/api/va/session",
+        Some(json!({ "principalAccount": "", "connectionId": topic })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(connection_id(&v), Some(json!(topic)));
+    assert_eq!(v["request"]["transactionRef"], v["vraTxHash"]);
+
+    // Without a connection, as before: the session id (demo attestation).
+    let (_, v) = call(&env.app, "POST", "/api/va/session", Some(json!({ "principalAccount": "" }))).await;
+    assert_eq!(connection_id(&v), Some(v["sessionId"].clone()));
+
+    let (status, _) = call(
+        &env.app,
+        "POST",
+        "/api/va/session",
+        Some(json!({ "principalAccount": "", "connectionId": "x".repeat(129) })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

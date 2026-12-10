@@ -168,6 +168,7 @@ pub async fn dev_create_mandate(s: &AppState, b: DevMandateBody) -> ApiResult<Va
                     flows::VaSessionRequest {
                         principal_account: principal.clone(),
                         statements: vec!["age18".into(), "eu".into(), "notSanctioned".into()],
+                        connection_id: None,
                     },
                 )
                 .await?;
